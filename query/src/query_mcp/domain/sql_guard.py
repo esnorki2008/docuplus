@@ -31,6 +31,16 @@ _FORBIDDEN_FUNCTIONS = (
 
 _KEYWORD_RE = re.compile(r"\b(" + "|".join(_FORBIDDEN) + r")\b", re.IGNORECASE)
 _FUNCTION_RE = re.compile(r"\b(" + "|".join(_FORBIDDEN_FUNCTIONS) + r")\s*\(", re.IGNORECASE)
+# Catálogos del sistema y funciones que revelan el servidor, la sesión o los permisos: el
+# agente solo necesita las tablas y vistas de datos del catálogo curado.
+_SYSTEM_RE = re.compile(
+    r"\b(pg_catalog|information_schema|pg_[a-z_]+)\b"
+    r"|\b(version|current_user|session_user|current_role|current_database|current_schema|"
+    r"inet_(?:server|client)_(?:addr|port)|has_\w+_privilege|to_reg\w+|\w+_to_xml\w*|xmlparse|lo_\w+)\s*\("
+    r"|\b(current_user|session_user|current_role)\b"
+    r"|::\s*reg\w+",
+    re.IGNORECASE,
+)
 _FIRST_WORD_RE = re.compile(r"^\s*\(*\s*(select|with|values|table)\b", re.IGNORECASE)
 
 
@@ -104,6 +114,8 @@ def ensure_read_only(sql: str) -> str:
         raise UnsafeQueryError(f"Función no permitida: {m.group(1)}().")
     if re.search(r"\bfor\s+(update|share|no\s+key|key)\b", skeleton, re.IGNORECASE):
         raise UnsafeQueryError("FOR UPDATE / FOR SHARE no están permitidos.")
+    if m := _SYSTEM_RE.search(skeleton):
+        raise UnsafeQueryError(f"Objeto del sistema no permitido: {m.group(0).strip()}. Usa las tablas y vistas del catálogo.")
     if re.search(r"\bquery_app\b", skeleton, re.IGNORECASE):
         raise UnsafeQueryError("El esquema query_app es interno del servidor.")
     return cleaned

@@ -23,6 +23,13 @@ Datos REALES (datos abiertos de Guatemala, cargados con la ingesta de miguate). 
   vehicle_electric (year, vehicle_group, powertrain, brand, line, registrations).
   Fuente: INE / SAT, parque vehicular. Filtra años (p. ej. year >= 2020): la serie completa
   por categoría supera 200 filas.
+- query_views.vehicle_lines (year, category, brand, line, registrations): altas por línea/modelo
+  (p. ej. HONDA NAVI 110), solo las líneas más registradas de cada año, 2010-2026.
+  Marcas en MAYÚSCULAS. Fuente: INE / SAT, parque vehicular.
+- query_views.accident_brands (year, departamento, vehicle_type, brand, vehicles_involved):
+  vehículos involucrados en hechos de tránsito por marca, 2018-2025; vehicle_type
+  'Motocicleta', 'Automóvil', 'Pick Up'… Excluye brand = 'IGNORADO' en rankings. Para comparar
+  marcas de forma justa puedes dividir entre el parque (vehicle_brands). Fuente: PNC.
 - query_views.station_prices (date, licencia, nombre, departamento, municipio, servicio A|C,
   combustible regular|superior|diesel, precio GTQ/galón): ~350 mil reportes de 2 000 gasolineras,
   1 oct - 21 nov 2026. SIEMPRE agrega (AVG por fecha/departamento/combustible). Fuente: DGH-MEM.

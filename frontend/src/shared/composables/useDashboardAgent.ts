@@ -57,6 +57,22 @@ export function useDashboardAgent() {
     messages.value.push({ role: 'agent', text });
   }
 
+  // Opinión de Nero sobre lo que hay en pantalla: llega después del tablero, solo si sigue visible.
+  const OPINION_ASK = /\b(qu[eé]\s+(opinas|piensas|te\s+parece)|tu\s+opini[oó]n|qu[eé]\s+dices\s+de\s+(esto|estos))\b/i;
+  // Cada tablero nuevo invalida el análisis que aún venga en camino del anterior.
+  let boardTurn = 0;
+  async function opine(dash: Dashboard, onEmpty?: string, mode: 'analysis' | 'opinion' = 'analysis'): Promise<void> {
+    if (!llmEnabled.value) { if (onEmpty) say(onEmpty); return; }
+    const turn = boardTurn;
+    try {
+      const { opinion } = await api.opinion(dash, mode);
+      if (turn !== boardTurn) return;
+      if (opinion) { say(opinion); settle('happy'); } else if (onEmpty) say(onEmpty);
+    } catch {
+      if (onEmpty) say(onEmpty);
+    }
+  }
+
   function onEvent(q: string, e: AgentEvent): void {
     switch (e.type) {
       case 'step':
@@ -69,10 +85,12 @@ export function useDashboardAgent() {
         break;
       case 'dashboard':
         dashboard.value = e.dashboard;
+        boardTurn += 1;
         error.value = null;
         say(e.reply || `Listo: **${e.dashboard.title}**.`);
         history.value.unshift({ query: q, at: new Date(), ok: true });
         settle('happy');
+        void opine(e.dashboard);
         break;
       case 'reply':
       case 'refusal':
@@ -95,6 +113,13 @@ export function useDashboardAgent() {
     input.value = '';
     const previous = history.value.slice(0, 3).map((h) => h.query).reverse();
     messages.value.push({ role: 'user', text: q });
+    if (dashboard.value && OPINION_ASK.test(q) && q.length < 80) {
+      loading.value = true;
+      agentState.value = 'thinking';
+      try { await opine(dashboard.value, 'Por ahora no tengo nada que agregar sobre este tablero.', 'opinion'); }
+      finally { loading.value = false; if (agentState.value === 'thinking') agentState.value = 'idle'; }
+      return;
+    }
     loading.value = true;
     steps.value = [];
     pending.value = [];
@@ -126,8 +151,10 @@ export function useDashboardAgent() {
     try {
       const res = await api.preset(id);
       dashboard.value = res.dashboard;
+      boardTurn += 1;
       say(`Abrí el tablero precargado **${res.dashboard.title}**.`);
       settle('happy');
+      void opine(res.dashboard);
     } catch (err) {
       const detail = err instanceof ApiError ? (err.detail as { message?: string } | null) : null;
       error.value = { kind: 'error', query: id, message: detail?.message ?? 'No pude abrir el tablero.', suggestions: [] };

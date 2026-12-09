@@ -6,6 +6,8 @@ columnas que no existen (así el LLM no puede inventar datos ni ids).
 """
 from __future__ import annotations
 
+import re
+
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -71,8 +73,16 @@ class Dashboard:
         return asdict(self)
 
 
+_TAGS = re.compile(r"<[^>]{0,300}>|```|`")
+_MD_LINK = re.compile(r"\[([^\]]{0,200})\]\([^)]{0,500}\)")
+_URL = re.compile(r"\b(?:https?://|ftp://|www\.)\S+|\b[\w-]+\.(?:com|net|org|io|xyz|ru|cn|info|biz|example)(?:/\S*)?\b", re.I)
+
+
 def _text(value: Any, limit: int, *, required: bool = False, name: str = "") -> str:
-    out = " ".join(str(value or "").split())[:limit]
+    """Texto visible del tablero: sin HTML, enlaces, URLs ni código (lo escribe el LLM)."""
+    raw = _MD_LINK.sub(r"\1", str(value or ""))
+    raw = _URL.sub("", _TAGS.sub("", raw))
+    out = " ".join(raw.split())[:limit]
     if required and not out:
         raise DashboardError(f"Falta '{name}'.")
     return out

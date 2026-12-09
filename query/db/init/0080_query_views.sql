@@ -56,6 +56,13 @@ SELECT (e ->> 0)::int AS year, e ->> 1 AS vehicle_group, e ->> 2 AS powertrain, 
 FROM public.vehicle_tables t, jsonb_array_elements(t.data) e
 WHERE t.name = 'electric';
 
+-- Altas por línea (modelo): solo las líneas más registradas de cada año que guarda la ingesta.
+CREATE OR REPLACE VIEW query_views.vehicle_lines AS
+SELECT (e ->> 0)::int AS year, e ->> 1 AS category, e ->> 2 AS brand, e ->> 3 AS line,
+       (e ->> 4)::bigint AS registrations
+FROM public.vehicle_tables t, jsonb_array_elements(t.data) e
+WHERE t.name = 'lines';
+
 -- ------------------------------------------------------------------ nacimientos
 -- Los arreglos por departamento/municipio se alinean con data->'years' (posición i).
 CREATE OR REPLACE VIEW query_views.births_year AS
@@ -175,3 +182,10 @@ SELECT (t.data ->> 'year')::int AS year,
        (d ->> 'motos')::bigint AS motorcycles
 FROM public.accident_tables t, jsonb_array_elements(t.data -> 'departments') d
 WHERE t.name = 'accidentes';
+
+-- Vehículos involucrados en hechos de tránsito por marca y tipo (PNC). Marca en mayúsculas.
+CREATE OR REPLACE VIEW query_views.accident_brands AS
+SELECT (b ->> 'year')::int AS year, b ->> 'department' AS departamento, b ->> 'vehicle' AS vehicle_type,
+       upper(b ->> 'brand') AS brand, (b ->> 'count')::bigint AS vehicles_involved
+FROM public.accident_tables t, jsonb_array_elements(t.data -> 'brands') b
+WHERE t.name = 'marcas';

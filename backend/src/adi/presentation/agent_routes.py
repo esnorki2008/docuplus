@@ -15,7 +15,8 @@ from adi.application.agent.presets import PresetDashboardsUseCase
 from adi.application.agent.sql_policy import MAX_PANEL_ROWS
 from adi.application.agent.cache import CachedDashboardAgent
 from adi.presentation import dependencies
-from adi.presentation.schemas import AgentRequest, HealthResponse
+from adi.application.agent.opinion import OpinionUseCase
+from adi.presentation.schemas import AgentRequest, HealthResponse, OpinionRequest
 
 router = APIRouter(prefix="/api")
 QUERY_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
@@ -71,6 +72,19 @@ async def agent(
 
     return StreamingResponse(stream(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@router.post("/agent/opinion")
+async def opinion(
+    req: OpinionRequest,
+    request: Request,
+    use_case: OpinionUseCase = Depends(dependencies.get_opinion_use_case),
+) -> dict:
+    """Comentario breve de Nero sobre el tablero en pantalla (null si no hay nada que decir)."""
+    if not limiter.allow("op:" + _client_ip(request), dependencies.settings().agent_rate_per_min * 2):
+        raise HTTPException(status_code=429, detail={"code": "rate_limited", "message": "Demasiadas consultas. Espera un minuto."})
+    text = await use_case.run(req.title, [p.model_dump() for p in req.panels], req.mode)
+    return {"opinion": text}
 
 
 @router.get("/queries/{query_id}/rows")

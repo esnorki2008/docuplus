@@ -13,3 +13,14 @@ class HealthResponse(BaseModel):
     status: str
     agent: str
     llm: bool
+
+
+class OpinionPanel(BaseModel):
+    query_id: str = Field(..., pattern=r"^[A-Za-z0-9-]{8,64}$")
+    title: str = Field("", max_length=200)
+
+
+class OpinionRequest(BaseModel):
+    title: str = Field("", max_length=200)
+    panels: list[OpinionPanel] = Field(..., min_length=1, max_length=12)
+    mode: str = Field("analysis", pattern=r"^(analysis|opinion)$")

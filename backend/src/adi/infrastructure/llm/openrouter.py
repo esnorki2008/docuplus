@@ -38,20 +38,24 @@ class OpenRouterModel:
             },
         )
 
-    async def complete(self, messages: list[dict[str, Any]], tools: list[ToolSpec]) -> ModelTurn:
+    async def complete(self, messages: list[dict[str, Any]], tools: list[ToolSpec],
+                       *, max_tokens: int = 1200, reasoning: dict[str, Any] | None = None) -> ModelTurn:
         body: dict[str, Any] = {
             "model": self._model,
             "messages": messages,
-            "tools": [{"type": "function", "function": {"name": t.name, "description": t.description, "parameters": t.parameters}}
-                      for t in tools],
-            "tool_choice": "auto",
             "temperature": self.temperature,
-            "max_tokens": 1200,
+            "max_tokens": max_tokens,
             # Privacidad: retención cero y sin entrenamiento con los prompts.
             "provider": {"zdr": self.zdr, "data_collection": "deny", "require_parameters": True},
             # Tokens y costo reales de cada llamada (para medir costo por consulta).
             "usage": {"include": True},
         }
+        if reasoning is not None:  # p. ej. {"effort": "low"} para respuestas cortas
+            body["reasoning"] = reasoning
+        if tools:  # sin herramientas (p. ej. la opinión) no se manda la lista vacía
+            body["tools"] = [{"type": "function", "function": {"name": t.name, "description": t.description, "parameters": t.parameters}}
+                             for t in tools]
+            body["tool_choice"] = "auto"
         if self._fallbacks:
             body["models"] = [self._model, *self._fallbacks]
         r = await self._client.post("/chat/completions", json=body)

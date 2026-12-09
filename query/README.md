@@ -118,7 +118,7 @@ query/
 ├── Dockerfile · main.py · pyproject.toml · requirements.txt · .env.example
 ├── db/init/                         # docker-entrypoint-initdb.d de postgres (orden alfabético)
 │   ├── 0001…0010_*.sql              # migraciones de miguate, sin cambios
-│   ├── 0080_query_views.sql         # vistas planas para unir datasets
+│   ├── 0080_query_views.sql         # vistas planas para unir datasets (incl. vehicle_lines, accident_brands)
 │   ├── 0085_query_app.sql           # consultas guardadas
 │   ├── 0090_roles.sh                # rol query_mcp (mínimo privilegio)
 │   └── 0100_seed_demo.sql           # datos FALSOS

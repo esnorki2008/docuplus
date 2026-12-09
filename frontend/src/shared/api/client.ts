@@ -8,6 +8,7 @@ import type {
 } from '@/shared/types';
 
 const BASE: string = import.meta.env.VITE_API_URL ?? '';
+const CLIENT_KEY = 'gj48dtMsVWbiAzQmmPi29vYBL8XN7vTKoa9K_xYg-N6jQM5aQcbtORhLRYW1_LYlhuKVfNeUFT31mBciPajmk25gOWQVR7OLlpdeXu8TjzNK1HmQN7t19EBMJ1UHqdgl';
 
 /** Error HTTP con el `detail` que manda FastAPI (p. ej. { code: 'no_data', … }). */
 export class ApiError extends Error {
@@ -18,8 +19,8 @@ export class ApiError extends Error {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json' },
     ...init,
+    headers: { 'Content-Type': 'application/json', 'X-Nero-Key': CLIENT_KEY },
   });
   if (!res.ok) {
     let detail: unknown = null;
@@ -37,6 +38,11 @@ export const api = {
   presets: (): Promise<{ presets: PresetSummary[] }> => request<{ presets: PresetSummary[] }>('/api/dashboards/presets'),
   preset: (id: string): Promise<{ dashboard: Dashboard }> =>
     request<{ dashboard: Dashboard }>(`/api/dashboards/presets/${encodeURIComponent(id)}`),
+  opinion: (dash: Dashboard, mode: 'analysis' | 'opinion' = 'analysis'): Promise<{ opinion: string | null }> =>
+    request<{ opinion: string | null }>('/api/agent/opinion', {
+      method: 'POST',
+      body: JSON.stringify({ title: dash.title, panels: dash.panels.map((p) => ({ query_id: p.query_id, title: p.title })), mode }),
+    }),
 };
 
 /** Stream SSE del agente: llama a onEvent por cada paso hasta "done". */
@@ -48,7 +54,7 @@ export async function streamAgent(
 ): Promise<void> {
   const res = await fetch(`${BASE}/api/agent`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', 'X-Nero-Key': CLIENT_KEY },
     body: JSON.stringify({ message, previous }),
     signal,
   });

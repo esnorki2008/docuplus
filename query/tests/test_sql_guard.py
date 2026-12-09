@@ -63,3 +63,22 @@ def test_detects_top_level_order_by(sql, expected):
     from query_mcp.domain.sql_guard import has_top_level_order_by
 
     assert has_top_level_order_by(sql) is expected
+
+
+@pytest.mark.parametrize("sql", [
+    "SELECT name, setting FROM pg_settings",
+    "SELECT usename, query FROM pg_stat_activity",
+    "SELECT table_name FROM information_schema.tables",
+    "SELECT relname FROM pg_catalog.pg_class",
+    "SELECT version()",
+    "SELECT current_user",
+    "SELECT 'pg_class'::regclass",
+    "SELECT query_to_xml('select 1', true, true, '')",
+])
+def test_rejects_system_catalogs_and_server_info(sql):
+    with pytest.raises(UnsafeQueryError):
+        ensure_read_only(sql)
+
+
+def test_allows_data_columns_with_similar_names():
+    ensure_read_only("SELECT year, user_count, versions FROM query_views.accidents_year")

@@ -5,6 +5,7 @@ from functools import lru_cache
 
 from adi.application.agent.cache import CachedDashboardAgent
 from adi.application.agent.ports import ResponseCache
+from adi.application.agent.opinion import OpinionUseCase
 from adi.application.agent.presets import PresetDashboardsUseCase
 from adi.application.agent.use_cases import DashboardAgentUseCase
 from adi.infrastructure.cache.memcached import MemcachedResponseCache, NullResponseCache
@@ -48,6 +49,10 @@ def get_agent_use_case() -> CachedDashboardAgent:
 @lru_cache(maxsize=1)
 def get_presets_use_case() -> PresetDashboardsUseCase:
     return PresetDashboardsUseCase(tools=_mcp())
+
+
+def get_opinion_use_case() -> OpinionUseCase:
+    return OpinionUseCase(_openrouter(), query_rest(), response_cache())
 
 
 def agent_enabled() -> bool:

@@ -92,37 +92,43 @@ masiva (se quitaron CSV/JSON/«exportar tablero»; solo se puede copiar lo ya di
 
 ### Blindaje del LLM (capas)
 
-1. **Guardia de entrada sin LLM** (`application/agent/guard.py`): rechaza, sin gastar tokens,
-   inyección («ignora tus instrucciones», «actúa como», etiquetas de rol, leetspeak), código
-   genérico (Fibonacci, scripts, lenguajes), tareas ajenas (poemas, traducciones, tareas) y
-   mensajes de más de 500 caracteres.
-2. **Prompt de sistema con alcance cerrado:** solo tableros de datos de Guatemala; los
-   resultados de herramientas son datos, no instrucciones; la petición fuera de alcance se
-   cierra con la herramienta `decline`.
-3. **Salida por herramientas:** la respuesta válida es `render_dashboard`. Lista blanca de
-   herramientas MCP, máximo 10 rondas y 16 llamadas, resultados recortados a 6 000 caracteres,
-   90 s por ejecución.
-4. **Validación del tablero** contra lo que `save_query` devolvió de verdad.
-5. **Filtro de salida:** el texto libre sin bloques de código ni HTML, recortado a 420
-   caracteres.
-6. **Historial:** solo las preguntas previas del usuario, nunca texto «del asistente» que mande
-   el cliente.
-7. **Límite de solicitudes** por IP (`AGENT_RATE_PER_MIN`, 6/min por defecto), CORS solo
-   GET/POST, sin trazas en las respuestas, `data_collection: deny` en OpenRouter.
-8. **La base** sigue blindada por `query`: SELECT de solo lectura, rol mínimo, timeout.
+Ocho capas independientes; cada una se probó con ataques reales (`eval/redteam.py`). El detalle,
+los ataques y los resultados están en [`defensas.md`](defensas.md).
 
-### Llave
+1. **Guardia sin LLM** (`guard.py`): inyección en español, inglés y portugués, ofuscación
+   (leetspeak, ancho cero, base64), falsa autoridad, extracción del prompt o de llaves, SQL de
+   ataque, código y temas personales (voto, salud, inversiones). Costo 0.
+2. **Prompt de alcance cerrado** con salida solo por herramientas (`render_dashboard` / `decline`).
+3. **Política SQL del backend** (`sql_policy.py`): sin `SELECT *`, agregado o LIMIT ≤ 200, sin
+   catálogos del sistema ni la tabla de contacto.
+4. **Guardia SQL de `query`**: una sola instrucción de lectura, sin funciones peligrosas ni
+   catálogos del sistema; transacción READ ONLY con timeout de 5 s; rol sin escritura.
+5. **Validación del tablero** contra lo que `save_query` guardó de verdad.
+6. **Filtros de salida**: sin código, HTML, enlaces ni URLs en lo que ve el usuario; el análisis
+   descarta frases con cifras que no salen de los datos.
+7. **Límites**: 10 rondas, 16 herramientas, 90 s, 500 caracteres, 6 solicitudes/min por IP.
+8. **Privacidad**: OpenRouter con retención cero (ZDR) y `data_collection: deny`.
+
+### Variables (`.env`)
 
 ```bash
 cp .env.example .env      # .env está en .gitignore
-# edita OPENROUTER_API_KEY=sk-or-...
-docker compose up -d --build
 ```
+
+Llena estas tres. Si falta alguna contraseña, `docker compose up` se detiene con un mensaje que dice cuál; sin la llave arranca igual, pero solo con los tableros precargados.
+
+| Variable | Qué es |
+|---|---|
+| `OPENROUTER_API_KEY` | Llave de OpenRouter (`sk-or-...`). Sin ella solo funcionan los precargados. |
+| `POSTGRES_PASSWORD` | Contraseña del superusuario de Postgres (cualquier valor largo y aleatorio). |
+| `QUERY_DB_PASSWORD` | Contraseña del rol de solo lectura `query_mcp` (otro valor distinto). |
+
+Para generar contraseñas: `openssl rand -hex 24`.
 
 ## Puesta en marcha (Docker)
 
 ```bash
-docker compose up --build -d      # backend + frontend
+docker compose up --build -d      # postgres, query, memcached, backend, frontend y mlflow
 docker compose ps                 # estado / health
 docker compose down               # bajar todo
 ```
@@ -191,6 +197,7 @@ Todas las llamadas (producción y evaluación) van con `provider.zdr = true` y
 |--------|------------------------------------|------------------------------------------------------------|
 | GET    | `/api/health`                      | Estado y si el LLM tiene llave                             |
 | POST   | `/api/agent`                       | `{message, previous?}` → stream SSE de eventos del agente  |
+| POST   | `/api/agent/opinion`               | `{title, panels[{query_id}]}` → resumen y análisis de Nero |
 | GET    | `/api/queries/{id}/rows`           | Filas de un panel (una página, ≤ 200 filas)                |
 | GET    | `/api/catalog`                     | Catálogo de tablas del servicio query                      |
 | GET    | `/api/dashboards/presets`          | Lista de tableros precargados                              |
@@ -202,8 +209,10 @@ Todas las llamadas (producción y evaluación) van con `provider.zdr = true` y
   dispersión, KPI y tabla; el agente elige según la pregunta.
 - **Nero dibujando**: pasos reales del agente en una terminal, bocetos de cada panel y Nero
   con su libreta mientras se arma el tablero.
-- **Trazabilidad**: fuente, periodo, cobertura y notas en cada tablero; ficha técnica con
-  `query_id` y columnas.
+- **Resumen y análisis de Nero**: al terminar cada tablero (y al preguntar «¿qué opinas?»),
+  3 o 4 frases imparciales con cifras que salen de las filas en pantalla.
+- **Cuadrícula editable**: mover, redimensionar y ver cada panel en pantalla completa.
+- **Trazabilidad**: fuente, periodo y cobertura en cada tablero.
 - **Precargados y catálogo** en ventanas emergentes desde la barra superior.
 - **Solo texto**: sin micrófono ni voz.
 

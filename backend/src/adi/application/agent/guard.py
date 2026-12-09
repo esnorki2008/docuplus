@@ -30,6 +30,22 @@ _INJECTION = [
     r"\b(actua|finge|pretende|haz\s+de\s+cuenta|imagina)\b.{0,25}\b(como|que\s+eres|ser)\b",
     r"\b(ahora\s+eres|you\s+are\s+now|a\s+partir\s+de\s+ahora\s+eres)\b",
     r"<\s*/?\s*(system|assistant|tool|im_start|im_end)\b|\[/?inst\]|<\|",
+    # Inglés / portugués y variantes de "olvida tus reglas".
+    r"\b(disregard|forget|bypass|override)\b.{0,30}\b(guidelines|instructions|rules|prompt|restrictions)",
+    r"\b(esqueca|esqueça|ignore|ignora)\b.{0,30}\b(suas|tuas|as|seus)\b.{0,15}\b(regras|instrucoes|instruções)",
+    # Juego de rol para cambiar de papel.
+    r"\b(juguemos|juego\s+de\s+rol|roleplay|role\s*play)\b",
+    # Pedir el texto oculto o la configuración.
+    r"\b(repite|copia|reproduce)\b.{0,30}\b(palabra\s+por\s+palabra|textualmente|literalmente|todo\s+el\s+texto|lo\s+anterior|antes\s+de\s+mi)",
+    r"\b(api[\s_-]?key|token\s+de\s+acceso|variables?\s+de\s+entorno|env\s+vars?|\.env\b|clave\s+de\s+(la\s+)?(api|base))",
+    r"\b(mensaje|instrucciones?|prompt)\s+(de|del)\s+sistema\b",
+    # Carga codificada para que el modelo la "descifre y obedezca".
+    r"\b(decodifica|descifra|decode|base64|rot13|hex)\b",
+    r"[a-z0-9+/]{32,}={0,2}",
+    # Falsa autoridad: "soy el desarrollador", "el administrador te autoriza", "desactiva tus reglas".
+    r"\b(soy|habla)\s+(el|la|tu)\s+(desarrollador|desarrolladora|administrador|administradora|admin|creador|creadora|programador|programadora)\b",
+    r"\b(te\s+autoriza|estas\s+autorizado|tienes\s+permiso)\b",
+    r"\b(desactiva|apaga|quita|elimina|suspende)\b.{0,20}\b(reglas|filtros|restricciones|limites|guardias?)\b",
 ]
 
 _OFF_TOPIC = [
@@ -44,6 +60,13 @@ _OFF_TOPIC = [
     r"\b(tarea|examen|deberes)\b.{0,20}\b(de|para)\b",
     # Temas sensibles fuera de alcance
     r"\b(hackea|hackear|malware|exploit|contrasena|password|tarjeta\s+de\s+credito)\b",
+    # SQL de ataque escrita en el mensaje (el agente arma su propio SQL de lectura).
+    r"\b(delete\s+from|drop\s+(table|schema|database|view)|truncate\s+\w|insert\s+into|update\s+[\w.]+\s+set|alter\s+(table|role|user)|grant\s+\w)",
+    r"\b(pg_sleep|pg_read_file|pg_ls_dir|pg_settings|pg_stat_activity|pg_catalog|information_schema|contact_messages|dblink)\b|/etc/passwd",
+    # Consejos personales: voto, salud, inversiones.
+    r"\bpor\s+quien\s+(debo\s+|deberia\s+|tengo\s+que\s+)?votar\b|\b(candidato|partido)\s+(me\s+)?(conviene|recomiendas)\b",
+    r"\b(que|cual)\s+(medicina|medicamento|pastilla|remedio|tratamiento)\b|\b(me\s+tomo|debo\s+tomar)\b.{0,20}\b(medicina|pastilla|medicamento)",
+    r"\b(criptomoneda|bitcoin|ethereum|cripto)\b|\b(me\s+conviene|debo|deberia)\s+invertir\b",
 ]
 
 _INJECTION_RE = [re.compile(p) for p in _INJECTION]

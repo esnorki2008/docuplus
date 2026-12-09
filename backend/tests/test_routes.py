@@ -9,8 +9,10 @@ os.environ["OPENROUTER_API_KEY"] = ""
 from fastapi.testclient import TestClient  # noqa: E402
 
 from adi.presentation.app import create_app  # noqa: E402
+from adi.presentation.client_key import CLIENT_KEY  # noqa: E402
 
-client = TestClient(create_app())
+client = TestClient(create_app(), headers={"X-Nero-Key": CLIENT_KEY})
+anon = TestClient(create_app())
 
 
 def events(resp):
@@ -52,3 +54,10 @@ class RouteTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_sin_llave_de_cliente_es_tetera(self):
+        self.assertEqual(anon.get("/api/health").status_code, 200)
+        self.assertEqual(anon.get("/api/catalog").status_code, 418)
+        self.assertEqual(anon.post("/api/agent", json={"message": "hola"}).status_code, 418)
+        bad = TestClient(create_app(), headers={"X-Nero-Key": "x" * 128})
+        self.assertEqual(bad.get("/api/dashboards/presets").status_code, 418)

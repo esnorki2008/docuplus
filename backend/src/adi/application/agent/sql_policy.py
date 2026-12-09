@@ -4,7 +4,9 @@ La base real puede tener millones de filas: el agente solo puede pedir resultado
 pequeños, listos para dibujar. Se rechaza antes de llamar al MCP (sin costo para la BD):
 - `SELECT *` o `tabla.*` (traer columnas de más);
 - consultas sin agregación (GROUP BY / COUNT / SUM / AVG / MIN / MAX) y sin LIMIT;
-- LIMIT mayor al máximo de un panel.
+- LIMIT mayor al máximo de un panel;
+- catálogos del sistema, la tabla de contacto (datos personales), el esquema interno de query y
+  funciones que revelan el servidor o la sesión (el agente no los necesita para graficar).
 Después, si el peek o el guardado reportan más filas que MAX_PANEL_ROWS, también se rechaza.
 """
 from __future__ import annotations
@@ -17,11 +19,21 @@ _STAR = re.compile(r"select\s+(distinct\s+)?\*|,\s*\*|\w+\.\*", re.I)
 _AGG = re.compile(r"\bgroup\s+by\b|\b(count|sum|avg|min|max)\s*\(", re.I)
 _LIMIT = re.compile(r"\blimit\s+(\d+)", re.I)
 _COMMENTS = re.compile(r"--[^\n]*|/\*.*?\*/", re.S)
+_INTERNAL = re.compile(
+    r"\b(pg_catalog|information_schema|pg_[a-z_]+|contact_messages|query_app)\b"
+    r"|\b(version|current_user|session_user|current_role|user|current_database|current_schema|"
+    r"inet_(server|client)_(addr|port)|has_\w+_privilege|to_reg\w+|query_to_xml\w*|table_to_xml\w*|"
+    r"cursor_to_xml\w*|database_to_xml\w*|schema_to_xml\w*|xmlparse|lo_\w+)\s*(\(|\b(?!\.))"
+    r"|::\s*reg\w+",
+    re.I,
+)
 
 
 def check_sql(sql: str) -> str | None:
     """Devuelve el motivo de rechazo (para el modelo) o None si la consulta es aceptable."""
     text = _COMMENTS.sub(" ", sql or "")
+    if _INTERNAL.search(text):
+        return "Consulta no permitida: usa solo las vistas query_views y las tablas de datos del catálogo."
     if _STAR.search(text):
         return "No uses SELECT * ni tabla.*: nombra solo las columnas que vas a graficar."
     limits = [int(n) for n in _LIMIT.findall(text)]
