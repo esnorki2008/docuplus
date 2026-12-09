@@ -162,6 +162,6 @@ def auto_dashboard(question: str, saved: dict[str, SavedQueryRef]) -> Dashboard 
         return None
     return build_dashboard({
         "title": question[:120] or "Consulta",
-        "summary": "Tablero armado automáticamente con las consultas que guardó el agente.",
-        "source": "Datos abiertos de Guatemala (demo)", "period": "ver tabla", "panels": panels,
+        "summary": "",
+        "source": "Datos abiertos de Guatemala", "period": "ver tabla", "panels": panels,
     }, saved)

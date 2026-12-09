@@ -33,7 +33,7 @@ class Settings:
     @classmethod
     def from_env(cls) -> "Settings":
         return cls(
-            database_url=os.getenv("DATABASE_URL", "postgresql://query_mcp:query_dev@localhost:5433/datos"),
+            database_url=os.getenv("DATABASE_URL", "postgresql://query_mcp@localhost:5433/datos"),
             api_key=os.getenv("QUERY_API_KEY", ""),
             peek_default_rows=_int("QUERY_PEEK_DEFAULT_ROWS", 5),
             peek_max_rows=_int("QUERY_PEEK_MAX_ROWS", 20),

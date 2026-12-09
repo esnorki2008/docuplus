@@ -147,7 +147,7 @@ curl http://localhost:8002/health
 - Swagger del REST: `http://localhost:8002/docs`
 - Postgres: `127.0.0.1:5433`, base `datos`
 - Los scripts de `db/init` solo corren con el volumen vacío. Para recargar el seed:
-  `docker compose rm -sf postgres && docker volume rm docuplus_postgres-data && docker compose up -d postgres`.
+  `docker compose rm -sf postgres && docker volume rm nero_postgres_data && docker compose up -d postgres`.
 
 Tests (sin Docker):
 

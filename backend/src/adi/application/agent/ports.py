@@ -30,6 +30,8 @@ class ToolOutcome:
 class ModelTurn:
     text: str = ""
     tool_calls: list[ToolCall] = field(default_factory=list)
+    # Telemetría del proveedor: tokens, costo (USD), modelo y proveedor que respondieron.
+    usage: dict[str, Any] = field(default_factory=dict)
 
 
 class ChatModel(Protocol):
@@ -54,3 +56,11 @@ class QueryRows(Protocol):
     async def rows(self, query_id: str, page: int, page_size: int) -> dict[str, Any]: ...
 
     async def catalog(self) -> dict[str, Any]: ...
+
+
+class ResponseCache(Protocol):
+    """Caché clave → valor JSON con TTL. Debe fallar en silencio: un caché caído no rompe nada."""
+
+    async def get(self, key: str) -> Any | None: ...
+
+    async def set(self, key: str, value: Any, ttl: int) -> None: ...

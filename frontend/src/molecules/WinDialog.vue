@@ -7,8 +7,8 @@ import type { IconName } from '@/shared/types';
  * Ventana emergente estilo Win95 sobre <dialog> nativo: modal real (foco atrapado, Esc
  * cierra, el fondo no recibe clics), con barra de título y botón de cerrar funcional.
  */
-interface Props { open: boolean; title: string; meta?: string; icon?: IconName; width?: string }
-const props = withDefaults(defineProps<Props>(), { meta: '', icon: 'database', width: '760px' });
+interface Props { open: boolean; title: string; meta?: string; icon?: IconName; width?: string; fullscreen?: boolean }
+const props = withDefaults(defineProps<Props>(), { meta: '', icon: 'database', width: '760px', fullscreen: false });
 const emit = defineEmits<{ close: [] }>();
 
 const el = ref<HTMLDialogElement | null>(null);
@@ -30,7 +30,7 @@ function onBackdrop(e: MouseEvent): void {
 </script>
 
 <template>
-  <dialog ref="el" class="dlg" :style="{ width: `min(${width}, calc(100vw - 24px))` }" :aria-labelledby="titleId" @close="emit('close')" @click="onBackdrop">
+  <dialog ref="el" :class="['dlg', { full: fullscreen }]" :style="fullscreen ? undefined : { width: `min(${width}, calc(100vw - 24px))` }" :aria-labelledby="titleId" @close="emit('close')" @click="onBackdrop">
     <div class="win">
       <header class="bar">
         <Icon :name="icon" class="ico" />
@@ -60,5 +60,9 @@ h2 { font-family: var(--font-title); font-size: 13px; font-weight: 700; }
 .x:active { box-shadow: var(--bevel-in); }
 .x:focus-visible { outline: 1px dotted #000; outline-offset: -4px; }
 .body { padding: 10px; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+/* Ventana maximizada (Win98): ocupa la pantalla dejando un margen mínimo. */
+.dlg.full { width: calc(100vw - 16px); height: calc(100vh - 16px); max-width: none; max-height: none; }
+.dlg.full .win { height: 100%; max-height: none; }
+.dlg.full .body { flex: 1; min-height: 0; }
 @media (prefers-reduced-motion: reduce) { .dlg[open] { animation: none; } }
 </style>

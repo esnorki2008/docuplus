@@ -84,7 +84,6 @@ function rerun(q: string): void {
       <NeroAvatar class="nero-av" :mood="mood" :reaction="reaction" :size="84" @pet="emit('pet')" />
       <div class="dock-side">
         <StatusBubble :text="statusText" />
-        <span class="dock-hint mono">clic sobre Nero = caricia</span>
       </div>
     </div>
 
@@ -123,7 +122,7 @@ function rerun(q: string): void {
     </div>
 
     <div v-show="tab === 'history'" id="pane-history" class="pane" role="tabpanel" aria-labelledby="tab-history">
-      <p v-if="!history.length" class="empty mono">&gt; Sin consultas todavía.</p>
+      <p v-if="!history.length" class="empty mono">Sin consultas todavía.</p>
       <ol v-else class="hist">
         <li v-for="(h, i) in history" :key="i">
           <button type="button" class="hist-row" :title="`Repetir: ${h.query}`" @click="rerun(h.query)">
@@ -137,7 +136,6 @@ function rerun(q: string): void {
 
     <form class="composer" @submit.prevent="emit('submit')">
       <label class="sr-only" for="q">Pregunta para Nero</label>
-      <span class="prompt mono" aria-hidden="true">&gt;</span>
       <input
         id="q"
         v-model="input"
@@ -152,7 +150,6 @@ function rerun(q: string): void {
     <template #status>
       <span v-if="apiConnected === false" class="offline">SIN CONEXIÓN</span>
       <span>MSG: {{ messages.length }}</span>
-      <span>MODO: SOLO TEXTO</span>
     </template>
   </AppWindow>
 </template>
@@ -164,7 +161,6 @@ function rerun(q: string): void {
 }
 .nero-av { margin: 4px 0 0; }
 .dock-side { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.dock-hint { font-size: var(--fs-meta); color: var(--faint); }
 
 .quick { position: relative; z-index: 5; }
 .quick-btn {

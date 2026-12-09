@@ -3,8 +3,11 @@ from __future__ import annotations
 
 from functools import lru_cache
 
+from adi.application.agent.cache import CachedDashboardAgent
+from adi.application.agent.ports import ResponseCache
 from adi.application.agent.presets import PresetDashboardsUseCase
 from adi.application.agent.use_cases import DashboardAgentUseCase
+from adi.infrastructure.cache.memcached import MemcachedResponseCache, NullResponseCache
 from adi.infrastructure.config import Settings
 from adi.infrastructure.llm.openrouter import OpenRouterModel
 from adi.infrastructure.mcp.query_client import McpQueryServer, QueryRestGateway
@@ -18,7 +21,7 @@ def settings() -> Settings:
 @lru_cache(maxsize=1)
 def _openrouter() -> OpenRouterModel:
     s = settings()
-    return OpenRouterModel(s.openrouter_api_key, s.openrouter_model, s.openrouter_fallbacks, s.openrouter_base_url)
+    return OpenRouterModel(s.openrouter_api_key, s.openrouter_model, s.openrouter_fallbacks, s.openrouter_base_url, zdr=s.openrouter_zdr)
 
 
 @lru_cache(maxsize=1)
@@ -31,8 +34,15 @@ def query_rest() -> QueryRestGateway:
     return QueryRestGateway(settings().query_api_url, settings().query_api_key)
 
 
-def get_agent_use_case() -> DashboardAgentUseCase:
-    return DashboardAgentUseCase(model=_openrouter(), tools=_mcp())
+@lru_cache(maxsize=1)
+def response_cache() -> ResponseCache:
+    url = settings().memcached_url
+    return MemcachedResponseCache(url) if url else NullResponseCache()
+
+
+def get_agent_use_case() -> CachedDashboardAgent:
+    inner = DashboardAgentUseCase(model=_openrouter(), tools=_mcp())
+    return CachedDashboardAgent(inner, response_cache(), settings().agent_cache_ttl)
 
 
 @lru_cache(maxsize=1)

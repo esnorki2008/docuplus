@@ -13,7 +13,7 @@ from fastapi.responses import StreamingResponse
 
 from adi.application.agent.presets import PresetDashboardsUseCase
 from adi.application.agent.sql_policy import MAX_PANEL_ROWS
-from adi.application.agent.use_cases import DashboardAgentUseCase
+from adi.application.agent.cache import CachedDashboardAgent
 from adi.presentation import dependencies
 from adi.presentation.schemas import AgentRequest, HealthResponse
 
@@ -59,7 +59,7 @@ def health() -> dict:
 async def agent(
     req: AgentRequest,
     request: Request,
-    use_case: DashboardAgentUseCase = Depends(dependencies.get_agent_use_case),
+    use_case: CachedDashboardAgent = Depends(dependencies.get_agent_use_case),
 ) -> StreamingResponse:
     if not limiter.allow(_client_ip(request), dependencies.settings().agent_rate_per_min):
         raise HTTPException(status_code=429, detail={"code": "rate_limited", "message": "Demasiadas consultas. Espera un minuto."})

@@ -87,6 +87,12 @@ REFUSAL = (
     "vehículos, combustibles, construcción, hospitales, accidentes y tipo de cambio."
 )
 
+# Cuando el agente no alcanza a armar el tablero (no es un rechazo por alcance).
+NO_DASHBOARD = (
+    "No alcancé a armar ese tablero. Prueba algo más concreto: un indicador y un periodo, por "
+    "ejemplo «Accidentes de tránsito por año desde 2018»."
+)
+
 REFUSAL_BY_REASON = {
     "injection": "No puedo cambiar mis reglas. " + REFUSAL,
     "off_topic": "Eso queda fuera de lo que hago. " + REFUSAL,

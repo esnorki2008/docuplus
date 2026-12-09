@@ -14,7 +14,7 @@ from typing import Any
 
 from adi.domain.dashboard import DashboardError, SavedQueryRef, auto_dashboard, build_dashboard
 
-from .guard import REFUSAL, REFUSAL_BY_REASON, SUGGESTIONS, check_message, clean_reply
+from .guard import NO_DASHBOARD, REFUSAL, REFUSAL_BY_REASON, SUGGESTIONS, check_message, clean_reply
 from .ports import ChatModel, ToolServer, ToolSpec
 from .prompts import DECLINE_TOOL, RENDER_TOOL, STEP_TEXT, SYSTEM_PROMPT
 from .sql_policy import check_sql, too_many_rows
@@ -26,6 +26,14 @@ MAX_TOOL_CALLS = 16
 TOOL_RESULT_CHARS = 6000
 DEADLINE_S = 90
 # Herramientas MCP permitidas (lista blanca: si `query` agrega otra, el agente no la ve).
+NOTE_USE_TOOLS = (
+    "[Nota del sistema] No respondas con texto. Si hay datos: guarda 1 a 4 consultas con "
+    "save_query y llama render_dashboard. Si no hay datos para la pregunta: llama decline."
+)
+NOTE_FEW_ROUNDS = (
+    "[Nota del sistema] Quedan 3 rondas. Deja de explorar: guarda ya con save_query lo que "
+    "probaste y llama render_dashboard en la siguiente respuesta."
+)
 MCP_TOOLS = {"list_datasets", "describe_table", "get_relationships", "peek_query", "save_query", "get_saved_query"}
 
 Event = dict[str, Any]
@@ -78,6 +86,7 @@ class DashboardAgentUseCase:
         saved: dict[str, SavedQueryRef] = {}
         started = time.monotonic()
         calls = 0
+        nudged = False
         yield {"type": "step", "tool": "start", "text": "Leyendo tu pregunta"}
 
         try:
@@ -88,14 +97,26 @@ class DashboardAgentUseCase:
                 for _round in range(MAX_ROUNDS):
                     if time.monotonic() - started > DEADLINE_S:
                         break
+                    if _round == MAX_ROUNDS - 3:
+                        # Antes de quedarse sin rondas: que deje de explorar y entregue.
+                        messages.append({"role": "user", "content": NOTE_FEW_ROUNDS})
                     turn = await asyncio.wait_for(self._model.complete(messages, specs), timeout=45)
                     if not turn.tool_calls:
                         dash = auto_dashboard(message, saved) if saved else None
                         if dash:
-                            yield {"type": "dashboard", "dashboard": dash.to_dict(), "reply": clean_reply(turn.text) or dash.summary}
-                        else:
-                            text = clean_reply(turn.text) or REFUSAL
-                            yield {"type": "reply", "message": text, "suggestions": SUGGESTIONS}
+                            yield {"type": "dashboard", "dashboard": dash.to_dict(), "reply": clean_reply(turn.text) or (dash.summary or dash.title)}
+                            return
+                        if not nudged:
+                            # Respondió con texto (a veces su plan o la SQL) en vez de usar herramientas:
+                            # se le recuerda una vez el formato de salida.
+                            nudged = True
+                            messages.append({"role": "assistant", "content": (turn.text or "")[:600] or "(sin texto)"})
+                            messages.append({"role": "user", "content": NOTE_USE_TOOLS})
+                            continue
+                        text = clean_reply(turn.text)
+                        if not text or text == REFUSAL:
+                            text = NO_DASHBOARD
+                        yield {"type": "reply", "message": text, "suggestions": SUGGESTIONS}
                         return
 
                     messages.append({
@@ -120,7 +141,7 @@ class DashboardAgentUseCase:
                             except DashboardError as exc:
                                 messages.append(self._tool_msg(call.id, {"error": str(exc)}))
                                 continue
-                            yield {"type": "dashboard", "dashboard": dash.to_dict(), "reply": dash.summary}
+                            yield {"type": "dashboard", "dashboard": dash.to_dict(), "reply": (dash.summary or dash.title)}
                             return
                         if call.name == "decline":
                             reason = "no_data" if args.get("reason") == "no_data" else "off_topic"
@@ -161,7 +182,7 @@ class DashboardAgentUseCase:
                 # Se acabaron las rondas o el tiempo.
                 dash = auto_dashboard(message, saved) if saved else None
                 if dash:
-                    yield {"type": "dashboard", "dashboard": dash.to_dict(), "reply": dash.summary}
+                    yield {"type": "dashboard", "dashboard": dash.to_dict(), "reply": (dash.summary or dash.title)}
                 else:
                     yield _err("timeout", "El agente no terminó a tiempo. Prueba una pregunta más concreta o un tablero precargado.")
         except asyncio.TimeoutError:

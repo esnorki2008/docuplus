@@ -1,4 +1,4 @@
-"""Tableros precargados: demo de respaldo si el agente LLM falla o no hay llave.
+"""Tableros precargados: respaldo si el agente LLM falla o no hay llave.
 
 No pasan por el modelo: el backend guarda SQL fijo con `save_query` (misma validación del MCP)
 y arma el tablero. Los query_id se reutilizan unas horas para no llenar `saved_queries`.
@@ -37,30 +37,30 @@ class Preset:
 PRESETS: tuple[Preset, ...] = (
     Preset(
         id="vitales", title="Nacimientos y defunciones por departamento",
-        description="Natalidad y mortalidad 2024 con población de referencia.",
-        source="INE: Estadísticas Vitales (demo)", period="2024", coverage="Departamental",
+        description="Natalidad y mortalidad 2025 con población de referencia.",
+        source="INE: Estadísticas Vitales y proyecciones de población", period="2018-2025", coverage="Departamental",
         queries=(
-            PresetQuery("dep", "Nacimientos y defunciones por departamento, 2024", """
+            PresetQuery("dep", "Nacimientos y defunciones por departamento, 2025", """
 SELECT p.departamento, b.births AS nacimientos, d.deaths AS defunciones, p.population AS poblacion
 FROM query_views.population_department p
 JOIN query_views.births_department b USING (year, codigo_departamento)
 JOIN query_views.deaths_department d USING (year, codigo_departamento)
-WHERE p.year = 2024 ORDER BY nacimientos DESC LIMIT 50"""),
+WHERE p.year = 2025 ORDER BY nacimientos DESC LIMIT 50"""),
             PresetQuery("nac", "Nacimientos nacionales por año", """
 SELECT year AS anio, births AS nacimientos, cesarean AS cesareas FROM query_views.births_year ORDER BY anio LIMIT 50"""),
         ),
         panels=(
-            {"query": "nac", "title": "Nacimientos 2024", "chart": "kpi", "x": "anio", "y": "nacimientos", "unit": "nacimientos"},
-            {"query": "dep", "title": "Nacimientos por departamento", "chart": "bar", "x": "departamento", "y": "nacimientos", "unit": "nacimientos"},
-            {"query": "dep", "title": "Defunciones por departamento", "chart": "donut", "x": "departamento", "y": "defunciones", "unit": "defunciones"},
+            {"query": "nac", "title": "Nacimientos (último año)", "chart": "kpi", "x": "anio", "y": "nacimientos", "unit": "nacimientos"},
+            {"query": "nac", "title": "Nacimientos por año", "chart": "area", "x": "anio", "y": "nacimientos", "unit": "nacimientos"},
+            {"query": "dep", "title": "Nacimientos por departamento, 2025", "chart": "hbar", "x": "departamento", "y": "nacimientos", "unit": "nacimientos"},
+            {"query": "dep", "title": "Nacimientos vs defunciones por departamento", "chart": "scatter", "x": "nacimientos", "y": "defunciones", "unit": "personas"},
             {"query": "dep", "title": "Detalle", "chart": "table"},
         ),
-        notes=("Cifras ficticias de demostración.",),
     ),
     Preset(
         id="combustibles", title="Precios de combustibles",
         description="Precio promedio diario por tipo de combustible.",
-        source="DGH-MEM (demo)", period="2-6 nov 2026", coverage="Nacional",
+        source="DGH-MEM, reportes diarios por gasolinera", period="oct-nov 2026", coverage="Nacional (≈2 000 gasolineras)",
         queries=(
             PresetQuery("dia", "Precio promedio por día y combustible", """
 SELECT date AS fecha, combustible, round(avg(precio)::numeric, 2) AS precio_promedio
@@ -77,29 +77,50 @@ GROUP BY departamento ORDER BY precio_regular DESC"""),
     ),
     Preset(
         id="vehiculos", title="Parque vehicular",
-        description="Altas de vehículos por categoría y mes.",
-        source="SAT (demo)", period="2024-2025", coverage="Nacional",
+        description="Altas de vehículos por categoría y año.",
+        source="INE / SAT: parque vehicular", period="2021-2025", coverage="Nacional",
         queries=(
             PresetQuery("cat", "Altas por categoría, 2025", """
 SELECT category AS categoria, sum(registrations) AS altas FROM query_views.vehicle_monthly
 WHERE year = 2025 GROUP BY category ORDER BY altas DESC"""),
-            PresetQuery("mes", "Altas por año y categoría", """
+            PresetQuery("mes", "Altas por año y categoría, 2021-2025", """
 SELECT year::text AS anio, category AS categoria, sum(registrations) AS altas FROM query_views.vehicle_monthly
-GROUP BY year, category ORDER BY anio, categoria"""),
+WHERE year BETWEEN 2021 AND 2025 GROUP BY year, category ORDER BY anio, categoria"""),
         ),
         panels=(
             {"query": "cat", "title": "Altas 2025 por categoría", "chart": "donut", "x": "categoria", "y": "altas", "unit": "vehículos"},
-            {"query": "mes", "title": "Comparación 2024 vs 2025", "chart": "bar", "x": "categoria", "y": "altas", "series": "anio", "unit": "vehículos"},
+            {"query": "mes", "title": "Altas por año y categoría", "chart": "stacked", "x": "anio", "y": "altas", "series": "categoria", "unit": "vehículos"},
+        ),
+    ),
+    Preset(
+        id="modelos", title="¿Por qué elegimos este modelo?",
+        description="Evaluación de LLMs para el agente: calidad, costo y latencia (MLflow).",
+        source="Evaluación propia (eval/run_eval.py, MLflow)", period="Última evaluación", coverage="5 modelos vía OpenRouter (ZDR)",
+        queries=(
+            PresetQuery("res", "Resumen por modelo", """
+SELECT label AS modelo, round(success_rate * 100, 1) AS exito_pct, round(tool_rate * 100, 1) AS herramienta_pct,
+       round(no_halluc_rate * 100, 1) AS sin_inventar_pct, round(cost_per_query_usd * 1000, 3) AS costo_usd_1000_consultas,
+       round(cost_month_1000_day_usd, 2) AS costo_mes_1000_dia_usd, latency_p50_s AS latencia_p50_s,
+       latency_p95_s AS latencia_p95_s, round(error_rate * 100, 1) AS errores_pct, family AS familia
+FROM nero_eval.latest_summary ORDER BY success_rate DESC, cost_per_query_usd LIMIT 20"""),
+        ),
+        panels=(
+            {"query": "res", "title": "Casos resueltos por modelo", "chart": "hbar", "x": "modelo", "y": "exito_pct", "unit": "%"},
+            {"query": "res", "title": "Costo por 1 000 consultas", "chart": "bar", "x": "modelo", "y": "costo_usd_1000_consultas", "unit": "USD"},
+            {"query": "res", "title": "Costo vs calidad", "chart": "scatter", "x": "costo_usd_1000_consultas", "y": "exito_pct", "unit": "%"},
+            {"query": "res", "title": "Latencia mediana", "chart": "bar", "x": "modelo", "y": "latencia_p50_s", "unit": "segundos"},
+            {"query": "res", "title": "Detalle de la evaluación", "chart": "table"},
         ),
     ),
     Preset(
         id="cambio", title="Tipo de cambio",
         description="Quetzales por dólar, últimos días.",
-        source="Banguat (demo)", period="2-6 nov 2026", coverage="Nacional",
+        source="Banco de Guatemala", period="Últimos 60 días", coverage="Nacional",
         queries=(
             PresetQuery("fx", "Tipo de cambio diario", """
-SELECT date AS fecha, rate AS quetzales_por_dolar FROM public.exchange_rates
-WHERE date >= (SELECT max(date) FROM public.exchange_rates) - 60 ORDER BY fecha LIMIT 60"""),
+SELECT fecha, quetzales_por_dolar FROM (
+  SELECT date AS fecha, rate AS quetzales_por_dolar FROM public.exchange_rates ORDER BY date DESC LIMIT 60
+) ultimos ORDER BY fecha"""),
         ),
         panels=(
             {"query": "fx", "title": "Último tipo de cambio", "chart": "kpi", "x": "fecha", "y": "quetzales_por_dolar", "unit": "GTQ por USD"},

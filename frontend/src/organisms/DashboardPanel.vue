@@ -17,15 +17,25 @@ const ICON: Record<PanelChart, IconName> = {
  * Un panel del tablero. Pide sus filas al backend (que las trae de `query`): el LLM nunca
  * tocó estos números. Aparece "dibujándose" con un retraso según su posición.
  */
-interface Props { panel: DashboardPanel; index: number; source: string }
-const props = defineProps<Props>();
+interface Props {
+  panel: DashboardPanel; index: number; source: string;
+  /** Ocupa todo el alto de su celda / ventana (cuadrícula y pantalla completa). */
+  fill?: boolean;
+  /** Dentro de la ventana maximizada: sin botón de maximizar ni arrastre. */
+  maximized?: boolean;
+  /** Filas ya cargadas (al maximizar no se vuelven a pedir). */
+  preloaded?: RowsPage | null;
+}
+const props = withDefaults(defineProps<Props>(), { fill: false, maximized: false, preloaded: null });
+const emit = defineEmits<{ maximize: [page: RowsPage | null] }>();
 
-const page = ref<RowsPage | null>(null);
+const page = ref<RowsPage | null>(props.preloaded);
 const failed = ref('');
 const showTable = ref(props.panel.chart === 'table');
 const notice = ref('');
 
 onMounted(async () => {
+  if (page.value) return;
   // Pequeña espera escalonada: los paneles se dibujan uno tras otro.
   await new Promise((r) => window.setTimeout(r, props.index * 260));
   try {
@@ -63,15 +73,20 @@ async function copy(): Promise<void> {
 </script>
 
 <template>
-  <article :class="['panel', `is-${panel.chart}`]" :style="{ animationDelay: `${index * 0.26}s` }">
-    <header class="ph">
+  <article :class="['panel', `is-${panel.chart}`, { fill, max: maximized }]" :style="{ animationDelay: maximized ? '0s' : `${index * 0.26}s` }">
+    <header :class="['ph', { movable: !maximized }]" :title="panel.title">
       <Icon :name="ICON[panel.chart]" :size="14" />
       <h4>{{ panel.title }}</h4>
       <span class="rows mono">{{ panel.total_rows }} reg.</span>
+      <button
+        v-if="!maximized" type="button" class="ctl"
+        :aria-label="`Ver «${panel.title}» en pantalla completa`" title="Pantalla completa"
+        @click="emit('maximize', page)"
+      ><span class="max-glyph" aria-hidden="true"></span></button>
     </header>
 
     <div v-if="!page && !failed" class="sketch" aria-busy="true">
-      <span class="mono">&gt; Dibujando panel…</span>
+      <span class="mono">Dibujando panel…</span>
     </div>
     <p v-else-if="failed" class="fail mono" role="alert">! {{ failed }}</p>
 
@@ -87,7 +102,9 @@ async function copy(): Promise<void> {
         </span>
       </div>
 
-      <ChartCard v-else-if="spec && !showTable" :chart="spec" compact />
+      <div v-else-if="spec && !showTable" class="chart-slot">
+        <ChartCard :chart="spec" :compact="!maximized" :fill="fill" />
+      </div>
 
       <div v-else-if="panel.chart !== 'kpi'" class="grid-wrap">
         <table>
@@ -113,7 +130,7 @@ async function copy(): Promise<void> {
 
 <style scoped>
 .panel {
-  display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 6px;
+  display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; padding: 6px;
   background: var(--face); box-shadow: var(--bevel-out);
   animation: draw-in .5s steps(5) both;
 }
@@ -123,7 +140,27 @@ async function copy(): Promise<void> {
   40% { clip-path: inset(0 0 100% 0); }
   100% { clip-path: inset(0 0 0 0); }
 }
-.ph { display: flex; align-items: center; gap: 6px; padding: 2px 4px; background: var(--titlebar-inactive); color: var(--on-primary); }
+.ph { display: flex; align-items: center; gap: 6px; padding: 2px 3px 2px 4px; background: var(--titlebar-inactive); color: var(--on-primary); flex: none; }
+.ph.movable { cursor: grab; touch-action: none; user-select: none; }
+.panel:focus-within .ph, .panel:hover .ph { background: var(--titlebar); }
+/* Botón de maximizar de barra de título Win98: cuadro con borde superior grueso. */
+.ctl {
+  display: grid; place-items: center; width: 16px; height: 14px; padding: 0; flex: none;
+  background: var(--face); border: 0; box-shadow: var(--bevel-out); cursor: pointer;
+}
+.ctl:active { box-shadow: var(--bevel-in); }
+.ctl:focus-visible { outline: 1px dotted #000; outline-offset: -3px; }
+.max-glyph { width: 9px; height: 8px; border: 1px solid #000; border-top-width: 2px; box-sizing: border-box; }
+
+/* Modo llenar: el contenido central crece y la gráfica toma ese alto. */
+.panel.fill { height: 100%; }
+.chart-slot { min-width: 0; }
+.fill .chart-slot { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.fill .grid-wrap { flex: 1; min-height: 0; max-height: none; }
+.fill .kpi { flex: 1; align-content: center; }
+.fill .pf { flex: none; }
+.panel.max { animation: none; box-shadow: none; padding: 0; background: transparent; }
+.panel.max .ph { display: none; }
 .ph h4 { font-size: 12.5px; font-weight: 700; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rows { font-size: var(--fs-meta); }
 

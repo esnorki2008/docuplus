@@ -9,9 +9,14 @@ services:
     environment:
       # Agente de tableros: LLM por OpenRouter (llave en el .env raíz, ignorado por git).
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
-      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-z-ai/glm-5.3-flash}
-      OPENROUTER_FALLBACK_MODELS: ${OPENROUTER_FALLBACK_MODELS:-tencent/hy4-flash,qwen/qwen4-35b-a3b}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-tencent/hy4-flash}
+      # Privacidad: solo proveedores con retención cero de datos y sin entrenamiento (ZDR).
+      OPENROUTER_ZDR: ${OPENROUTER_ZDR:-true}
+      OPENROUTER_FALLBACK_MODELS: ${OPENROUTER_FALLBACK_MODELS:-qwen/qwen4-35b-a3b,z-ai/glm-5.3-flash}
       AGENT_RATE_PER_MIN: ${AGENT_RATE_PER_MIN:-6}
+      # Caché de respuestas: la misma solicitud exacta no vuelve a pasar por el LLM.
+      MEMCACHED_URL: memcached:11211
+      AGENT_CACHE_TTL_S: ${AGENT_CACHE_TTL_S:-21600}
       # MCP `query`: usar el host exacto "query" (protección DNS rebinding).
       QUERY_MCP_URL: http://query:8000/mcp
       QUERY_API_URL: http://query:8000
@@ -20,6 +25,8 @@ services:
     depends_on:
       query:
         condition: service_healthy
+      memcached:
+        condition: service_started
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2)"]
       interval: 10s
@@ -39,16 +46,69 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # Caché en memoria de respuestas del agente (sin disco ni puerto publicado: solo la red interna).
+  memcached:
+    image: memcached:1.6-alpine
+    container_name: nero-memcached
+    command: ["memcached", "-m", "64", "-I", "1m", "-U", "0"]
+    restart: unless-stopped
+
+  # MLflow (imagen oficial): registro de las evaluaciones de modelos (eval/run_eval.py).
+  # UI en http://localhost:5050 (solo loopback). Runs y artefactos en el volumen nero_mlflow_data.
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.18.0
+    container_name: nero-mlflow
+    command: >
+      mlflow server --host 0.0.0.0 --port 5000
+      --backend-store-uri sqlite:////mlflow/mlflow.db
+      --artifacts-destination /mlflow/artifacts
+      --allowed-hosts localhost:*,127.0.0.1:*,mlflow:*
+    ports:
+      - "127.0.0.1:${MLFLOW_PORT:-5050}:5000"
+    volumes:
+      - mlflow-data:/mlflow
+    restart: unless-stopped
+
+  # Evaluador de LLMs (no arranca con `up`): docker compose --profile eval run --rm eval
+  eval:
+    profiles: ["eval"]
+    build:
+      context: .
+      dockerfile: eval/Dockerfile
+    image: nero-eval:latest
+    container_name: nero-eval
+    environment:
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
+      QUERY_MCP_URL: http://query:8000/mcp
+      QUERY_API_KEY: ${QUERY_API_KEY:-}
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      EVAL_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}@postgres:5432/datos
+      PYTHONPATH: /app/backend/src
+      PYTHONIOENCODING: utf-8
+    volumes:
+      - ./backend/src:/app/backend/src:ro
+      - ./eval:/app/eval
+    working_dir: /app/eval
+    depends_on:
+      query:
+        condition: service_healthy
+      mlflow:
+        condition: service_started
+
   # PostgreSQL con la estructura de miguate y datos FALSOS de demostración (query/db/init).
-  # Los scripts de init solo corren con el volumen vacío: `docker compose down -v` para recargarlos.
+  # Contraseñas OBLIGATORIAS desde .env (sin valores por defecto en el repo).
+  # Datos en el volumen persistente nero_postgres_data: sobreviven a `docker compose down`
+  # (solo se borran con `down -v` o `docker volume rm nero_postgres_data`). Los scripts de init
+  # corren únicamente cuando el volumen está vacío.
   postgres:
     image: postgres:16-alpine
     container_name: nero-postgres
     environment:
       POSTGRES_DB: datos
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_dev}
-      QUERY_DB_PASSWORD: ${QUERY_DB_PASSWORD:-query_dev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
+      QUERY_DB_PASSWORD: ${QUERY_DB_PASSWORD:?Define QUERY_DB_PASSWORD en .env}
       TZ: America/Guatemala
     ports:
       # Solo loopback: 5433 porque el 5432 lo ocupa otro stack en esta máquina.
@@ -72,7 +132,7 @@ services:
     ports:
       - "${QUERY_PORT:-8002}:8000"
     environment:
-      DATABASE_URL: postgresql://query_mcp:${QUERY_DB_PASSWORD:-query_dev}@postgres:5432/datos
+      DATABASE_URL: postgresql://query_mcp:${QUERY_DB_PASSWORD:?Define QUERY_DB_PASSWORD en .env}@postgres:5432/datos
       QUERY_API_KEY: ${QUERY_API_KEY:-}
       QUERY_PEEK_MAX_ROWS: ${QUERY_PEEK_MAX_ROWS:-20}
       QUERY_PAGE_MAX_SIZE: ${QUERY_PAGE_MAX_SIZE:-1000}
@@ -85,4 +145,7 @@ services:
     restart: unless-stopped
 
 volumes:
+  mlflow-data:
+    name: nero_mlflow_data
   postgres-data:
+    name: nero_postgres_data   # nombre fijo: no depende del nombre de la carpeta del proyecto

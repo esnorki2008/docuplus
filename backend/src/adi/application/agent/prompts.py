@@ -7,20 +7,39 @@ from .ports import ToolSpec
 
 # Lo que hay de verdad en la base (revisado contra query_views): ayuda a no perder rondas.
 DATA_BRIEF = """\
-Datos disponibles (DEMO, cifras ficticias con la estructura real; pocos años y departamentos):
-- query_views.population_department (year, codigo_departamento, departamento, population): 2023-2024.
-- query_views.births_year / births_department / births_municipality: nacimientos 2023-2024.
-- query_views.deaths_year (men, women) / deaths_department / deaths_municipality: 2023-2024.
-- query_views.vehicle_monthly (year, month, category, registrations): 2024-2025, meses 1-2.
-- query_views.vehicle_departments / vehicle_municipalities / vehicle_brands / vehicle_electric.
-- query_views.station_prices (date, departamento, combustible regular|superior|diesel, precio GTQ/galón): 5 días de nov-2026.
-- public.exchange_rates (date, rate GTQ por USD): 5 días de nov-2026.
-- query_views.construction_national / construction_department (permits, cost_gtq): 2023-2024.
-- query_views.hospital_department (outpatient_visits, inpatient_discharges): 2023-2024.
-- query_views.accidents_year / accidents_department (accidents, deaths, injured): 2024-2025.
-- public.source_meta (dataset, meta->>'fuente', meta->>'actualizado'): cita la fuente desde aquí.
-Departamentos en MAYÚSCULAS sin tildes. Las tasas por habitante con estos datos demo salen
-infladas (la población demo es parcial): si las calculas, dilo en notes."""
+Datos REALES (datos abiertos de Guatemala, cargados con la ingesta de miguate). Fuente a citar:
+- query_views.births_year (year, births, boys, girls, cesarean, population) / births_department
+  (year, codigo_departamento, departamento, births, cesarean, midwife, home_births) /
+  births_municipality (year, codigo_municipio, departamento, municipio, births, births_by_residence):
+  2018-2025, 22 departamentos, ~340 municipios. Fuente: INE, Estadísticas Vitales.
+- query_views.deaths_year (year, deaths, men, women) / deaths_department (year, codigo_departamento,
+  departamento, deaths) / deaths_municipality (year, codigo_municipio, deaths; SIN nombre: une con
+  births_municipality por year y codigo_municipio): 2018-2025. Fuente: INE, Estadísticas Vitales.
+- query_views.population_department (codigo_departamento, departamento, year, population):
+  proyecciones 2015-2030. Fuente: INE, proyecciones de población.
+- query_views.vehicle_monthly (year, month, category auto|moto|pickup|camioneta|pesado, registrations):
+  1980-2026 (2026 hasta octubre); vehicle_departments / vehicle_municipalities (year, departamento,
+  [municipio], category, registrations) / vehicle_brands (year, category, brand, registrations) /
+  vehicle_electric (year, vehicle_group, powertrain, brand, line, registrations).
+  Fuente: INE / SAT, parque vehicular. Filtra años (p. ej. year >= 2020): la serie completa
+  por categoría supera 200 filas.
+- query_views.station_prices (date, licencia, nombre, departamento, municipio, servicio A|C,
+  combustible regular|superior|diesel, precio GTQ/galón): ~350 mil reportes de 2 000 gasolineras,
+  1 oct - 21 nov 2026. SIEMPRE agrega (AVG por fecha/departamento/combustible). Fuente: DGH-MEM.
+- public.capital_prices (date, exchange_rate, regular, superior, diesel): precio promedio diario en
+  Ciudad Capital, feb-2013 a sep-2026 (miles de días: agrega por mes o año con date_trunc).
+  Fuente: DGH-MEM.
+- public.exchange_rates (date, rate GTQ por USD): oct-dic 2026. Fuente: Banco de Guatemala.
+- query_views.construction_national / construction_department (year, [codigo_departamento,
+  departamento], permits, area_m2, cost_gtq): 2023-2024. Fuente: INE, construcciones particulares.
+- query_views.hospital_department (year, codigo_departamento, departamento, outpatient_visits,
+  inpatient_discharges): 2018-2024, sector privado. Fuente: INE, estadísticas hospitalarias.
+- query_views.accidents_year (year, accidents, vehicles, victims, injured, deaths) /
+  accidents_department (year, departamento, accidents, deaths, injured, vehicles, motorcycles):
+  2018-2025. Fuente: PNC / INE, hechos de tránsito.
+Los nombres de departamento NO se escriben igual en todas las vistas («Quiché» vs «QUICHÉ»): une
+por codigo_departamento y year cuando exista; si no, compara con upper(). Para tasas por cada
+1 000 habitantes usa population_department del mismo año."""
 
 SYSTEM_PROMPT = f"""\
 Eres Nero, un agente que SOLO arma tableros de datos públicos de Guatemala. No eres un asistente
@@ -45,7 +64,8 @@ FLUJO:
    las columnas a graficar; agrega con GROUP BY (SUM/AVG/COUNT) y filtra por año o
    departamento según lo pedido; máximo 200 filas por consulta (LIMIT ≤ 200 con ORDER BY si
    es un ranking). El backend rechaza lo que no cumpla.
-   Prueba cada SELECT con peek_query; corrige advertencias graves. Alias únicos, ORDER BY
+   Prueba cada SELECT con peek_query (máximo 3 pruebas en total; no repitas una que ya
+   funcionó) y luego guárdalo con save_query; corrige advertencias graves. Alias únicos, ORDER BY
    explícito, columnas en español claro (p. ej. departamento, nacimientos, precio_promedio).
 3. Guarda cada consulta con save_query (una por panel o una que sirva a varios paneles).
 4. Termina SIEMPRE con render_dashboard usando solo query_id devueltos por save_query y
@@ -80,10 +100,9 @@ RENDER_TOOL = ToolSpec(
         "properties": {
             "title": {"type": "string", "maxLength": 120},
             "summary": {"type": "string", "maxLength": 400, "description": "1-2 frases, sin cifras inventadas."},
-            "source": {"type": "string", "maxLength": 160, "description": "Fuente según public.source_meta, p. ej. 'INE (demo)'."},
+            "source": {"type": "string", "maxLength": 160, "description": "Fuente según public.source_meta, p. ej. 'INE, Estadísticas Vitales'."},
             "period": {"type": "string", "maxLength": 60, "description": "Años o fechas cubiertos, p. ej. '2023-2024'."},
             "coverage": {"type": "string", "maxLength": 60, "description": "Nacional, Departamental, Municipal…"},
-            "notes": {"type": "array", "items": {"type": "string", "maxLength": 200}, "maxItems": 3},
             "panels": {
                 "type": "array", "minItems": 1, "maxItems": MAX_PANELS,
                 "items": {

@@ -59,8 +59,15 @@ export function toChartSpec(panel: DashboardPanel, page: RowsPage): ChartSpec | 
     const series = names.map((n) => ({ name: n, values: labels.map((l) => cell.get(`${n}\u0000${l}`) ?? Number.NaN) }));
     return { ...base, labels, values: series[0]?.values ?? [], series };
   }
-  const rows = page.rows.slice(0, 40); // un gráfico legible no pasa de ~40 categorías
-  return { ...base, labels: rows.map((r) => labelOf(r[xi] ?? null)), values: rows.map((r) => num(r[yi] ?? null)) };
+  const xcol = page.columns[xi];
+  const timeLike = !!xcol && (/date|time/i.test(xcol.type) || /^(year|anio|año|fecha|date|mes|month|periodo)$/i.test(xcol.name));
+  // Categorías de texto: un gráfico legible no pasa de ~40. Series de tiempo: todas las fechas
+  // (cortarlas escondería justo los días más recientes; el eje X ya espacia las etiquetas).
+  const rows = timeLike || type === 'line' || type === 'area' ? page.rows : page.rows.slice(0, 40);
+  // Barras con muchas categorías de texto (departamentos, municipios, marcas): horizontales,
+  // así cada nombre se lee completo en vez de amontonarse girado bajo el eje X.
+  const finalType: ChartType = type === 'bar' && rows.length > 10 && !timeLike ? 'hbar' : type;
+  return { ...base, type: finalType, labels: rows.map((r) => labelOf(r[xi] ?? null)), values: rows.map((r) => num(r[yi] ?? null)) };
 }
 
 export interface KpiValue { value: number; label: string; delta: number | null; pct: number | null; fromLabel: string }

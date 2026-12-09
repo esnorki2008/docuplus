@@ -9,8 +9,7 @@ const emit = defineEmits<{ close: [] }>();
 </script>
 
 <template>
-  <WinDialog :open="open" title="Catálogo de datos" :meta="`${tables.length} TABLAS · SOLO LECTURA`" icon="database" width="980px" @close="emit('close')">
-    <p class="hint">Tablas y vistas que Nero puede consultar. Las vistas <code>query_views.*</code> ya vienen listas para cruzar por año y departamento.</p>
+  <WinDialog :open="open" title="Catálogo de datos" :meta="`${tables.length} TABLAS`" icon="database" width="980px" @close="emit('close')">
     <div class="wrap">
       <table>
         <caption class="sr-only">Tablas y vistas que el agente puede consultar</caption>
@@ -24,7 +23,7 @@ const emit = defineEmits<{ close: [] }>();
             <td class="wrapcell">{{ t.source }}</td>
             <td class="r mono">{{ t.rows }}</td>
           </tr>
-          <tr v-if="!tables.length"><td colspan="5" class="empty mono">&gt; Servicio query no disponible.</td></tr>
+          <tr v-if="!tables.length"><td colspan="5" class="empty mono">Servicio query no disponible.</td></tr>
         </tbody>
       </table>
     </div>
@@ -32,7 +31,6 @@ const emit = defineEmits<{ close: [] }>();
 </template>
 
 <style scoped>
-.hint { margin: 0; font-size: var(--fs-small); color: var(--muted); }
 .wrap { max-height: 62vh; overflow: auto; background: var(--surface); box-shadow: var(--bevel-in); }
 table { width: 100%; border-collapse: collapse; font-size: 12.5px; table-layout: fixed; }
 .c-t { width: 200px; } .c-d { width: 124px; } .c-s { width: 190px; } .c-n { width: 60px; }

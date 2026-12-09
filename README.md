@@ -9,14 +9,14 @@ un agente LLM consulta la base de datos abiertos a través del servidor MCP `que
 consultas pequeñas y agregadas, y dibuja los paneles. El LLM nunca ve ni toca las filas que se
 grafican: el frontend las pide al backend por `query_id`.
 
-> La base de `query` trae **datos ficticios de demostración** con la estructura real
-> (pocos años y departamentos). Al conectar la base real no cambia nada del flujo.
+> **Datos reales:** la base local se siembra con los archivos crudos de miguate
+> (`raw_data/`) usando su propio binario de ingesta; ver «Sembrar datos reales».
 
 ## Arquitectura
 
 ```
 docuplus/
-├── docker-compose.yml        # nero-backend, nero-frontend, postgres y query
+├── docker-compose.yml        # nero-backend, nero-frontend, memcached, postgres y query
 ├── .env.example              # copia a .env (ignorado por git) y pon OPENROUTER_API_KEY
 ├── backend/                  # FastAPI, clean architecture
 │   └── src/adi/
@@ -25,12 +25,14 @@ docuplus/
 │       │   ├── use_cases.py               # ciclo de herramientas LLM ⇄ MCP (stream de eventos)
 │       │   ├── guard.py                   # guardia de entrada/salida (alcance cerrado)
 │       │   ├── sql_policy.py              # consultas quirúrgicas (sin SELECT *, ≤ 200 filas)
+│       │   ├── cache.py                   # misma solicitud exacta → tablero desde caché
 │       │   ├── prompts.py                 # prompt de sistema + herramientas render/decline
 │       │   ├── presets.py                 # tableros precargados (SQL fijo, sin LLM)
 │       │   └── ports.py                   # ChatModel, ToolServer, QueryRows
 │       ├── infrastructure/
 │       │   ├── llm/openrouter.py          # modelo (OpenRouter, tools, modelos de respaldo)
 │       │   ├── mcp/query_client.py        # sesión MCP + REST de filas del servicio query
+│       │   ├── cache/memcached.py         # adaptador de memcached (falla en silencio)
 │       │   └── config.py                  # variables de entorno
 │       └── presentation/                  # rutas, esquemas, composition root
 ├── frontend/                 # Vue 3 + TypeScript estricto + atomic design
@@ -66,9 +68,19 @@ frontend ──GET /api/queries/{id}/rows──▶ backend ──▶ query REST 
   error al modelo para que lo corrija.
 - **Tableros precargados** (`/api/dashboards/presets`): SQL fijo guardado vía `save_query`, sin
   LLM. Es la demo de respaldo si el agente falla o no hay llave; van en su propio apartado.
-- **Modelos:** `z-ai/glm-5.3-flash`, con respaldo automático de OpenRouter a `tencent/hy4-flash`
-  y `qwen/qwen4-35b-a3b` (todos con herramientas; ≤ $0.28 por millón de tokens de salida).
-  Se cambian con `OPENROUTER_MODEL` / `OPENROUTER_FALLBACK_MODELS`.
+- **Modelos:** `tencent/hy4-flash` (elegido en [`evaluaciones.md`](evaluaciones.md): mismo
+  porcentaje de casos resueltos, el más barato), con respaldo automático de OpenRouter a
+  `qwen/qwen4-35b-a3b` y `z-ai/glm-5.3-flash`. Solo proveedores con retención cero de datos
+  (`OPENROUTER_ZDR=true`). Se cambian con `OPENROUTER_MODEL` / `OPENROUTER_FALLBACK_MODELS`.
+
+### Caché de respuestas (memcached)
+
+Si llega exactamente la misma solicitud (mismo texto y mismo contexto previo; solo se recortan
+espacios), el tablero sale de **memcached** sin pasar por el LLM ni por el MCP: el stream emite
+el paso «Tablero recuperado de memoria» y el mismo tablero, en milisegundos y sin gastar tokens.
+Solo se guardan tableros exitosos (nunca errores ni rechazos), con TTL `AGENT_CACHE_TTL_S`
+(6 h por defecto, tope 23 h: los `query_id` caducan a las 24 h en `query`). Si memcached no
+responde, el agente funciona igual sin caché. Vaciarlo: `docker exec nero-memcached sh -c 'echo flush_all | nc 127.0.0.1 11211'`.
 
 ### Consultas quirúrgicas (proteger la base)
 
@@ -153,6 +165,25 @@ npm run build        # vue-tsc --noEmit + vite build
 Abre http://localhost:5173 — el `vite.config.ts` ya hace proxy de `/api`
 hacia `http://localhost:8000`. Para producción, `npm run build` y sirve el
 dist con `VITE_API_URL` apuntando al backend.
+
+## Evaluación de modelos (MLflow)
+
+`eval/run_eval.py` corre el mismo `DashboardAgentUseCase` de producción (sin caché) con varios
+modelos sobre `eval/cases.json` (fáciles, difíciles, ambigua y trampas) y mide calidad
+(resueltos, herramienta correcta, SQL válida con filas, cifras sin respaldo), latencia
+(p50/p95, rondas), costo real reportado por OpenRouter y confiabilidad (errores, respaldos).
+Registra un run por modelo en **MLflow** (http://localhost:5050) y guarda el resumen en
+PostgreSQL (`nero_eval`), que Nero muestra en el tablero precargado «¿Por qué elegimos este
+modelo?». Resultados y conclusión: [`evaluaciones.md`](evaluaciones.md).
+
+```bash
+docker compose up -d mlflow
+docker compose --profile eval run --rm eval                    # todos (tope --budget 2.5 USD)
+docker compose --profile eval run --rm eval python run_eval.py --models glm --reps 1 --cases tipo_cambio
+```
+
+Todas las llamadas (producción y evaluación) van con `provider.zdr = true` y
+`data_collection = deny`: solo proveedores con retención cero de datos.
 
 ## API del backend
 

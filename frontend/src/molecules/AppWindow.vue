@@ -20,7 +20,6 @@ withDefaults(defineProps<Props>(), { meta: '', icon: 'database' });
       <Icon :name="icon" class="bar-icon" />
       <h2 :id="`${id}-title`" class="title">{{ title }}</h2>
       <span v-if="meta" class="meta">{{ meta }}</span>
-      <span class="ctl" aria-hidden="true"><i>_</i><i>□</i><i>×</i></span>
     </header>
     <div v-if="$slots.toolbar" class="toolbar"><slot name="toolbar" /></div>
     <div class="body"><slot /></div>

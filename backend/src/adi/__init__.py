@@ -1,1 +1,1 @@
-"""Nero — agente demostrador de cifras públicas (clean architecture)."""
+"""Nero — agente de tableros de datos públicos de Guatemala (clean architecture)."""

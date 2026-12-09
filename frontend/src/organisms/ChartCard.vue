@@ -8,8 +8,10 @@ import type { ChartSpec } from '@/shared/types';
  * El lienzo mide lo mismo que el contenedor (ResizeObserver): el texto nunca se escala.
  * Los huecos de datos (NaN) no se dibujan como cero.
  */
-interface Props { chart: ChartSpec; compact?: boolean }
-const props = withDefaults(defineProps<Props>(), { compact: false });
+interface Props { chart: ChartSpec; compact?: boolean; fill?: boolean }
+/** fill: la gráfica ocupa todo el alto disponible del contenedor (celda de la cuadrícula o
+ *  ventana a pantalla completa) en vez de calcular su alto a partir del ancho. */
+const props = withDefaults(defineProps<Props>(), { compact: false, fill: false });
 
 const hover = ref(-1);
 // Paleta VGA plana de alto contraste (Win95), sin gradientes.
@@ -39,26 +41,61 @@ const horizontal = computed(() => props.chart.type === 'hbar');
 const scatter = computed(() => props.chart.type === 'scatter');
 const WHITE = '#ffffff';
 
-const box = ref<HTMLElement | null>(null);
+const plot = ref<HTMLElement | null>(null);
 const width = ref(props.compact ? 440 : 720);
+const plotH = ref(0);
 let observer: ResizeObserver | undefined;
 onMounted(() => {
-  if (!box.value || typeof ResizeObserver === 'undefined') return;
+  if (!plot.value || typeof ResizeObserver === 'undefined') return;
   observer = new ResizeObserver(([entry]) => {
     const w = Math.round(entry?.contentRect.width ?? 0);
-    if (w > 0) width.value = Math.max(260, w);
+    const h = Math.round(entry?.contentRect.height ?? 0);
+    if (w > 0) width.value = Math.max(220, w);
+    if (h > 0) plotH.value = h;
   });
-  observer.observe(box.value);
+  observer.observe(plot.value);
 });
 onUnmounted(() => observer?.disconnect());
 const W = computed(() => width.value);
 const baseH = computed(() => Math.round(Math.min(330, Math.max(210, width.value * 0.5))));
-const H = computed(() => (props.chart.type === 'hbar' ? Math.max(baseH.value, props.chart.labels.length * 26 + 40) : baseH.value));
+const H = computed(() => {
+  if (props.fill && plotH.value > 0) return Math.max(150, plotH.value);
+  return props.chart.type === 'hbar' ? Math.max(baseH.value, props.chart.labels.length * 26 + 40) : baseH.value;
+});
 // Etiquetas giradas solo si no caben en su espacio (≈6px por carácter en Tahoma 11px).
+// Eje X: etiquetas giradas solo si son pocas (≤ 12) y no caben; si son muchas, se muestra una
+// de cada `labelStep` (como el «intervalo entre etiquetas» de Excel) para que nunca se encimen.
+const longestLabel = computed(() => Math.max(1, ...props.chart.labels.map((l) => l.length)));
+// Misma medida para girar y para espaciar: ≈6.2px por carácter en Tahoma 11px + margen.
+const labelNeed = computed(() => longestLabel.value * 6.2 + 10);
+const labelPer = computed(() => (W.value - 70) / Math.max(props.chart.labels.length, 1));
 const rotate = computed(() => {
-  if (['donut', 'hbar', 'scatter'].includes(props.chart.type) || !props.chart.labels.length) return false;
-  const longest = Math.max(...props.chart.labels.map((l) => l.length));
-  return longest * 6 > (W.value - 64) / props.chart.labels.length - 8;
+  const n = props.chart.labels.length;
+  if (['donut', 'hbar', 'scatter'].includes(props.chart.type) || !n || n > 12) return false;
+  return labelNeed.value > labelPer.value;
+});
+// Hasta 12 categorías se muestran todas (giradas si hace falta); con más, una de cada `step`.
+const labelStep = computed(() => {
+  const n = props.chart.labels.length;
+  if (!n || n <= 12) return 1;
+  return Math.max(1, Math.ceil(labelNeed.value / labelPer.value));
+});
+function showLabel(i: number): boolean {
+  const n = props.chart.labels.length;
+  const step = labelStep.value;
+  if (step === 1) return true;
+  // la última siempre (es el dato más reciente) y se omite la anterior si quedaría encima
+  if (i === n - 1) return true;
+  return i % step === 0 && n - 1 - i >= step * 0.7;
+}
+// Serie densa: sin marcadores fijos (taparían la línea); aparecen al pasar el cursor.
+const dense = computed(() => props.chart.labels.length > 24);
+// Valores sobre los puntos solo si caben entre punto y punto (si no, se leen al pasar el cursor).
+const pointValues = computed(() => {
+  const n = props.chart.labels.length;
+  if (multi.value || !n) return false;
+  const widest = Math.max(...props.chart.values.filter(Number.isFinite).map((v) => fmt(v).length), 1);
+  return iw.value / Math.max(n - 1, 1) >= widest * 6.6 + 8;
 });
 const PAD = computed(() => {
   if (horizontal.value) {
@@ -178,9 +215,22 @@ const groups = computed(() => {
   if (names.length > 8 || (names.length > 1 && names.length === pts.length)) return [{ name: props.chart.title, color: '#000080', all: true }];
   return names.map((name, i) => ({ name, color: PALETTE[i % PALETTE.length] ?? '#000080', all: false }));
 });
-const dots = computed(() => (props.chart.points ?? [])
-  .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y))
-  .map((p, i) => ({ ...p, i, cx: sx(p.x), cy: y(p.y), color: groups.value[0]?.all ? '#000080' : groups.value.find((g) => g.name === p.group)?.color ?? '#000080' })));
+const dots = computed(() => {
+  const list = (props.chart.points ?? [])
+    .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y))
+    .map((p, i) => ({ ...p, i, cx: sx(p.x), cy: y(p.y), showLabel: false,
+      color: groups.value[0]?.all ? '#000080' : groups.value.find((g) => g.name === p.group)?.color ?? '#000080' }));
+  // Etiquetas sin encimarse: se omite la de un punto si choca con una ya colocada.
+  if (list.length <= 12) {
+    const placed: Array<{ x: number; y: number; w: number }> = [];
+    for (const d of list) {
+      const w = d.label.length * 6.2;
+      const hit = placed.some((p) => Math.abs(p.y - d.cy) < 13 && d.cx + 8 < p.x + p.w && p.x < d.cx + 8 + w);
+      if (!hit) { placed.push({ x: d.cx + 8, y: d.cy, w }); d.showLabel = true; }
+    }
+  }
+  return list;
+});
 
 interface LineGeom { line: string; area: string; pts: Array<[number, number]>; color: string; name: string; values: number[] }
 const lines = computed<LineGeom[]>(() => series.value.map((s) => {
@@ -204,7 +254,7 @@ const lines = computed<LineGeom[]>(() => series.value.map((s) => {
 }));
 const xLabels = computed(() => {
   const n = props.chart.labels.length;
-  return props.chart.labels.map((l, i) => ({ l, x: PAD.value.l + (iw.value / Math.max(n - 1, 1)) * i }));
+  return props.chart.labels.map((l, i) => ({ l, i, x: PAD.value.l + (iw.value / Math.max(n - 1, 1)) * i })).filter((x) => showLabel(x.i));
 });
 
 interface DonutSeg { d: string; color: string; label: string; v: number; pct: number }
@@ -243,6 +293,18 @@ const gridYs = computed(() => {
   return out;
 });
 
+/** Etiqueta de eje con los decimales que exige el paso (0.005 → 3), para que no se repitan. */
+function tickDecimals(step: number): number {
+  if (!Number.isFinite(step) || step >= 1) return 0;
+  let d = 0;
+  while (d < 6 && Math.abs(Math.round(step * 10 ** d) - step * 10 ** d) > 1e-9) d += 1;
+  return d;
+}
+function fmtTick(v: number, step: number): string {
+  const d = tickDecimals(step);
+  return v.toLocaleString('es-GT', { minimumFractionDigits: d, maximumFractionDigits: d });
+}
+
 /** Último valor existente de una serie, con su etiqueta: «06 nov: 30.35». */
 function lastPoint(values: number[]): { label: string; v: number } | null {
   for (let i = values.length - 1; i >= 0; i--) {
@@ -260,18 +322,19 @@ const centerLabel = computed<{ big: string; small: string }>(() => {
     return { big: `${s.pct.toFixed(1)} %`, small: s.label };
   }
   const total = props.chart.values.reduce((a, b) => a + b, 0);
-  return { big: total.toLocaleString('es-GT', { maximumFractionDigits: 0 }), small: `Total · ${props.chart.unit}` };
+  return { big: total.toLocaleString('es-GT', { maximumFractionDigits: 0 }), small: props.chart.unit ? `Total ${props.chart.unit}` : 'Total' };
 });
 </script>
 
 <template>
-  <figure ref="box" class="chart-wrap">
-    <svg :viewBox="`0 0 ${W} ${H}`" class="chart" role="img" :aria-label="`${chart.title} (${chart.unit})`">
+  <figure :class="['chart-wrap', { fill }]">
+    <div ref="plot" class="plot">
+    <svg :viewBox="`0 0 ${W} ${H}`" :height="fill ? H : undefined" class="chart" role="img" :aria-label="`${chart.title} (${chart.unit})`">
       <!-- ejes y rejilla: verticales (valores en X) para barras horizontales -->
       <template v-if="horizontal">
         <g v-for="(g, i) in gridXs" :key="`gx-${i}`">
           <line :x1="g.x" :x2="g.x" :y1="PAD.t" :y2="H - PAD.b" class="grid" />
-          <text :x="g.x" :y="H - PAD.b + 16" class="axis" text-anchor="middle">{{ fmt(g.v) }}</text>
+          <text :x="g.x" :y="H - PAD.b + 16" class="axis" text-anchor="middle">{{ fmtTick(g.v, range.step) }}</text>
         </g>
         <line :x1="hx(Math.max(minV, 0))" :x2="hx(Math.max(minV, 0))" :y1="PAD.t" :y2="H - PAD.b" class="axis-line" />
         <g
@@ -291,14 +354,14 @@ const centerLabel = computed<{ big: string; small: string }>(() => {
         <template v-if="scatter">
           <g v-for="(g, i) in gridXs" :key="`sx-${i}`">
             <line :x1="g.x" :x2="g.x" :y1="PAD.t" :y2="H - PAD.b" class="grid" />
-            <text :x="g.x" :y="H - PAD.b + 16" class="axis" text-anchor="middle">{{ fmt(g.v) }}</text>
+            <text :x="g.x" :y="H - PAD.b + 16" class="axis" text-anchor="middle">{{ fmtTick(g.v, xRange.step) }}</text>
           </g>
           <text :x="PAD.l + iw / 2" :y="H - 6" class="axis-title" text-anchor="middle">{{ chart.xTitle }}</text>
           <text :x="12" :y="PAD.t + ih / 2" class="axis-title" text-anchor="middle" :transform="`rotate(-90 12 ${PAD.t + ih / 2})`">{{ chart.yTitle }}</text>
         </template>
         <g v-for="(g, i) in gridYs" :key="i">
           <line :x1="PAD.l" :x2="W - PAD.r" :y1="g.y" :y2="g.y" class="grid" />
-          <text :x="PAD.l - 8" :y="g.y + 4" class="axis" text-anchor="end">{{ fmt(g.v) }}</text>
+          <text :x="PAD.l - 8" :y="g.y + 4" class="axis" text-anchor="end">{{ fmtTick(g.v, range.step) }}</text>
         </g>
         <line :x1="PAD.l" :x2="PAD.l" :y1="PAD.t" :y2="H - PAD.b" class="axis-line" />
         <line :x1="PAD.l" :x2="W - PAD.r" :y1="y(Math.max(minV, 0))" :y2="y(Math.max(minV, 0))" class="axis-line" />
@@ -310,10 +373,10 @@ const centerLabel = computed<{ big: string; small: string }>(() => {
           @mouseenter="hover = b.idx" @mouseleave="hover = -1" @focus="hover = b.idx" @blur="hover = -1"
         >
           <rect :x="b.x" :y="b.y" :width="b.w" :height="b.h" :fill="b.color" stroke="#ffffff" stroke-width="1" class="bar-rect" />
-          <title>{{ chart.labels[b.idx] }} · {{ b.sname }}: {{ fmt(b.v) }} {{ chart.unit }}</title>
+          <title>{{ chart.labels[b.idx] }}, {{ b.sname }}: {{ fmt(b.v) }} {{ chart.unit }}</title>
         </g>
         <text
-          v-for="(l, i) in chart.labels" :key="`sl-${i}`"
+          v-for="(l, i) in chart.labels" v-show="showLabel(i)" :key="`sl-${i}`"
           :x="xCenter(i, chart.labels.length)" :y="H - PAD.b + 18" class="axis" text-anchor="middle"
         >{{ l }}</text>
       </template>
@@ -325,8 +388,8 @@ const centerLabel = computed<{ big: string; small: string }>(() => {
         >
           <rect :x="d.cx - (hover === d.i ? 6 : 4.5)" :y="d.cy - (hover === d.i ? 6 : 4.5)" :width="hover === d.i ? 12 : 9" :height="hover === d.i ? 12 : 9"
             :fill="d.color" stroke="#000" stroke-width="1" />
-          <text v-if="dots.length <= 12" :x="d.cx + 8" :y="d.cy - 6" class="axis">{{ d.label }}</text>
-          <title>{{ d.label }}: {{ chart.xTitle }} {{ fmt(d.x) }} · {{ chart.yTitle }} {{ fmt(d.y) }}</title>
+          <text v-if="d.showLabel" :x="d.cx + 8" :y="d.cy - 6" class="axis">{{ d.label }}</text>
+          <title>{{ d.label }}: {{ chart.xTitle }} {{ fmt(d.x) }}, {{ chart.yTitle }} {{ fmt(d.y) }}</title>
         </g>
       </template>
 
@@ -343,22 +406,24 @@ const centerLabel = computed<{ big: string; small: string }>(() => {
         >
           <rect :x="b.x" :y="b.y" :width="b.w" :height="b.h" :fill="hover === b.idx && !multi ? INK : b.color" class="bar-rect" />
           <text v-if="showBarValues" :x="b.cx" :y="b.y - 5" class="val" text-anchor="middle">{{ fmt(b.v) }}</text>
-          <title>{{ b.label }}<template v-if="multi"> · {{ b.sname }}</template>: {{ fmt(b.v) }} {{ chart.unit }}</title>
+          <title>{{ b.label }}<template v-if="multi">, {{ b.sname }}</template>: {{ fmt(b.v) }} {{ chart.unit }}</title>
         </g>
         <g v-for="(l, i) in chart.labels" :key="`xl-${i}`">
+          <template v-if="showLabel(i)">
           <text
             v-if="rotate"
             :x="xCenter(i, chart.labels.length)" :y="H - PAD.b + 14" class="axis" text-anchor="end"
             :transform="`rotate(-35 ${xCenter(i, chart.labels.length)} ${H - PAD.b + 14})`"
           >{{ l }}</text>
           <text v-else :x="xCenter(i, chart.labels.length)" :y="H - PAD.b + 18" class="axis" text-anchor="middle">{{ l }}</text>
+          </template>
         </g>
       </template>
 
       <template v-else-if="chart.type === 'line' || chart.type === 'area'">
         <g v-for="(lg, j) in lines" :key="`ln-${j}`">
           <path v-if="!multi || chart.type === 'area'" :d="lg.area" :fill="lg.color" :opacity="chart.type === 'area' ? 0.28 : 0.1" />
-          <path :d="lg.line" fill="none" :stroke="lg.color" stroke-width="2.5" stroke-linejoin="miter" class="line-anim" />
+          <path :d="lg.line" fill="none" :stroke="lg.color" stroke-width="2.5" stroke-linejoin="miter" pathLength="1000" class="line-anim" />
           <template v-for="(pt, i) in lg.pts" :key="i">
           <g
             v-if="pt"
@@ -369,13 +434,17 @@ const centerLabel = computed<{ big: string; small: string }>(() => {
             @focus="hover = i"
             @blur="hover = -1"
           >
+            <!-- zona sensible invisible: toda la columna del punto (fácil de apuntar en series densas) -->
+            <rect v-if="dense" :x="pt[0] - iw / chart.labels.length / 2" :y="PAD.t" :width="iw / chart.labels.length" :height="ih" fill="transparent" />
+            <line v-if="dense && hover === i && j === 0" :x1="pt[0]" :x2="pt[0]" :y1="PAD.t" :y2="H - PAD.b" stroke="#808080" stroke-dasharray="2 2" />
             <rect
+              v-if="!dense || hover === i"
               :x="pt[0] - (hover === i ? 5 : 4)" :y="pt[1] - (hover === i ? 5 : 4)"
               :width="hover === i ? 10 : 8" :height="hover === i ? 10 : 8"
               :fill="hover === i ? INK : WHITE" :stroke="lg.color" stroke-width="2"
             />
-            <text v-if="!multi" :x="pt[0]" :y="pt[1] - 12" class="val" text-anchor="middle">{{ fmt(lg.values[i] ?? 0) }}</text>
-            <title>{{ chart.labels[i] }}<template v-if="multi"> · {{ lg.name }}</template>: {{ fmt(lg.values[i] ?? 0) }} {{ chart.unit }}</title>
+            <text v-if="!multi && (pointValues || hover === i)" :x="pt[0]" :y="pt[1] - 12" class="val" text-anchor="middle">{{ fmt(lg.values[i] ?? 0) }}</text>
+            <title>{{ chart.labels[i] }}<template v-if="multi">, {{ lg.name }}</template>: {{ fmt(lg.values[i] ?? 0) }} {{ chart.unit }}</title>
           </g>
           </template>
         </g>
@@ -400,6 +469,7 @@ const centerLabel = computed<{ big: string; small: string }>(() => {
         <text :x="W / 2" :y="H / 2 + 22" class="axis" text-anchor="middle">{{ centerLabel.small }}</text>
       </template>
     </svg>
+    </div>
 
     <ul v-if="scatter && groups.length > 1" class="legend">
       <li v-for="g in groups" :key="g.name"><i :style="{ background: g.color }"></i><span class="lbl">{{ g.name }}</span><span /><span /></li>
@@ -431,14 +501,13 @@ const centerLabel = computed<{ big: string; small: string }>(() => {
 
     <figcaption class="readout" aria-live="polite">
       <template v-if="hover >= 0 && scatter && dots[hover]">
-        &gt; {{ dots[hover]?.label }}: {{ chart.xTitle }} = <b>{{ fmt(dots[hover]?.x ?? 0) }}</b>; {{ chart.yTitle }} = <b>{{ fmt(dots[hover]?.y ?? 0) }}</b>
+        {{ dots[hover]?.label }}: {{ chart.xTitle }} = <b>{{ fmt(dots[hover]?.x ?? 0) }}</b>; {{ chart.yTitle }} = <b>{{ fmt(dots[hover]?.y ?? 0) }}</b>
       </template>
       <template v-else-if="hover >= 0 && chart.type !== 'donut'">
-        &gt; {{ chart.labels[hover] }}:
+        {{ chart.labels[hover] }}:
         <template v-for="sr in series" :key="sr.name"><template v-if="multi"> {{ sr.name }}</template> = <b>{{ fmt(sr.values[hover] ?? 0) }}</b>;</template>
         {{ chart.unit }}
       </template>
-      <template v-else>&gt; Pasa el cursor o usa Tab sobre la serie para leer cada valor.</template>
     </figcaption>
   </figure>
 </template>
@@ -446,6 +515,11 @@ const centerLabel = computed<{ big: string; small: string }>(() => {
 <style scoped>
 .chart-wrap { margin: 0; background: var(--surface); box-shadow: var(--bevel-in); padding: 8px 8px 4px; }
 .chart { width: 100%; height: auto; display: block; overflow: visible; }
+/* Modo llenar: el lienzo toma el alto de su caja (posición absoluta para no realimentar el tamaño). */
+.chart-wrap.fill { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+.fill .plot { position: relative; flex: 1; min-height: 120px; }
+.fill .chart { position: absolute; inset: 0; height: 100%; }
+.fill .legend { max-height: 30%; overflow-y: auto; flex: none; }
 .grid { stroke: #e2e2e2; stroke-width: 1; shape-rendering: crispEdges; }
 .axis-title { fill: #404040; font-size: 11px; font-weight: 700; font-family: Tahoma, Verdana, sans-serif; }
 .axis-line { stroke: #808080; stroke-width: 1; shape-rendering: crispEdges; }
@@ -454,7 +528,8 @@ const centerLabel = computed<{ big: string; small: string }>(() => {
 .bar-rect { transition: fill .1s; shape-rendering: crispEdges; }
 .point { cursor: crosshair; outline: none; }
 .point:focus-visible rect, .point:focus-visible path { stroke: var(--primary); stroke-width: 2; }
-.line-anim { stroke-dasharray: 1600; stroke-dashoffset: 1600; animation: draw .7s steps(14) forwards; }
+/* pathLength=1000: el trazo animado cubre la línea completa a cualquier tamaño (incluida pantalla completa). */
+.line-anim { stroke-dasharray: 1000; stroke-dashoffset: 1000; animation: draw .7s steps(14) forwards; }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 .donut-big { fill: #000; font-size: 20px; font-weight: 700; font-family: Tahoma, Verdana, sans-serif; font-variant-numeric: tabular-nums; }
 .legend {
