@@ -4,8 +4,8 @@ services:
     image: nero-backend:latest
     container_name: nero-backend
     ports:
-      # Default 8001: en esta máquina el 8000 lo ocupa otro stack. BACKEND_PORT=8000 docker compose up -d para usar el clásico.
-      - "${BACKEND_PORT:-8001}:8000"
+      # Solo loopback. Local 8001; en el servidor, correlativo …06: BACKEND_PORT=9006.
+      - "127.0.0.1:${BACKEND_PORT:-8001}:8000"
     environment:
       # Agente de tableros: LLM por OpenRouter (llave en el .env raíz, ignorado por git).
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
@@ -40,7 +40,9 @@ services:
     image: nero-frontend:latest
     container_name: nero-frontend
     ports:
-      - "5173:80"
+      # Único servicio con tráfico público (detrás del nginx del servidor). Local 5173; en el
+      # servidor, correlativo …06: APP_PORT=3006.
+      - "${HOST_BIND:-127.0.0.1}:${APP_PORT:-5173}:80"
     depends_on:
       backend:
         condition: service_healthy
@@ -130,7 +132,7 @@ services:
     image: nero-query:latest
     container_name: nero-query
     ports:
-      - "${QUERY_PORT:-8002}:8000"
+      - "127.0.0.1:${QUERY_PORT:-8002}:8000"
     environment:
       DATABASE_URL: postgresql://query_mcp:${QUERY_DB_PASSWORD:?Define QUERY_DB_PASSWORD en .env}@postgres:5432/datos
       QUERY_API_KEY: ${QUERY_API_KEY:-}

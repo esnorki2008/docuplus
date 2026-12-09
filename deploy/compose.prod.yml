@@ -1,0 +1,11 @@
+# Producción (servidor compartido, correlativo de puertos …06):
+#   docker compose -f docker-compose.yml -f deploy/compose.prod.yml up -d --build
+# Solo el frontend (127.0.0.1:3006) y el backend (127.0.0.1:9006) quedan en el host; query,
+# postgres y mlflow hablan únicamente por la red interna de Docker.
+services:
+  query:
+    ports: !reset []
+  postgres:
+    ports: !reset []
+  mlflow:
+    ports: !reset []
