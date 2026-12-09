@@ -1,0 +1,70 @@
+@import './y2k.css';
+
+/*
+ * Sistema visual «Windows 95»: colores PLANOS de alto contraste, sin gradientes (prohibidos),
+ * biseles de 2px (blanco/gris claro arriba-izquierda, gris/negro abajo-derecha), barra de
+ * título azul marino sólida, gris #c0c0c0 en la cara de las ventanas y blanco en el contenido.
+ */
+:root,
+[data-ar-theme] {
+  /* superficies */
+  --desk: #008080;                         /* escritorio verde azulado clásico */
+  --face: #c0c0c0;                         /* cara de ventana / barras de herramientas */
+  --surface: #ffffff;                      /* contenido: datos sobre blanco */
+  --surface-alt: #eeeeee;                  /* filas alternas */
+
+  /* estructura (biseles de 2 tonos por lado) */
+  --edge-light: #ffffff;
+  --edge-soft: #dfdfdf;
+  --edge-mid: #808080;
+  --edge-dark: #404040;
+  --edge-black: #000000;
+  --line: #c0c0c0;
+
+  /* texto */
+  --ink: #000000;
+  --muted: #404040;
+  --faint: #6e6e6e;
+
+  /* acentos: paleta VGA de 16 colores */
+  --primary: #000080;                      /* azul marino: selección, títulos, acción */
+  --primary-bright: #0000ff;
+  --primary-soft: #c4d4ff;                 /* selección suave en filas */
+  --on-primary: #ffffff;
+  --cyan: #008080;
+  --data-good: #006400;
+  --data-good-fill: #00a000;
+  --data-lime: #00ff00;                    /* verde terminal sobre negro */
+  --data-bad: #800000;
+  --data-bad-fill: #ff0000;
+  --danger: #c00000;
+  --warn: #ffff00;
+  --tooltip: #ffffe1;                      /* globo clásico de ayuda */
+
+  /* barra de título: color sólido (activa marino, inactiva gris) */
+  --titlebar: #000080;
+  --titlebar-inactive: #808080;
+  --titlebar-ink: #ffffff;
+
+  /* biseles Win95 */
+  --bevel-out: inset -1px -1px 0 var(--edge-black), inset 1px 1px 0 var(--edge-light),
+               inset -2px -2px 0 var(--edge-mid), inset 2px 2px 0 var(--edge-soft);
+  --bevel-in: inset -1px -1px 0 var(--edge-light), inset 1px 1px 0 var(--edge-mid),
+              inset -2px -2px 0 var(--edge-soft), inset 2px 2px 0 var(--edge-dark);
+  --bevel-field: inset -1px -1px 0 var(--edge-light), inset 1px 1px 0 var(--edge-dark);
+  --drop: 0 0 0 transparent;               /* Win95 no usa sombras */
+
+  /* geometría */
+  --r0: 0px;
+  --r1: 0px;
+  --pill: 9999px;
+
+  /* tipografía */
+  --font-title: Tahoma, 'Chakra Petch', Verdana, sans-serif;
+  --font-body: Tahoma, 'Inter', Verdana, sans-serif;
+  --font-mono: 'IBM Plex Mono', 'JetBrains Mono', 'Courier New', monospace;
+  --fs-body: 14px;
+  --r-win: 0px;
+  --fs-small: 12px;
+  --fs-meta: 11px;
+}

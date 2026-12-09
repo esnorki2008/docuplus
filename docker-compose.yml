@@ -1,0 +1,88 @@
+services:
+  backend:
+    build: ./backend
+    image: nero-backend:latest
+    container_name: nero-backend
+    ports:
+      # Default 8001: en esta máquina el 8000 lo ocupa otro stack. BACKEND_PORT=8000 docker compose up -d para usar el clásico.
+      - "${BACKEND_PORT:-8001}:8000"
+    environment:
+      # Agente de tableros: LLM por OpenRouter (llave en el .env raíz, ignorado por git).
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-z-ai/glm-5.3-flash}
+      OPENROUTER_FALLBACK_MODELS: ${OPENROUTER_FALLBACK_MODELS:-tencent/hy4-flash,qwen/qwen4-35b-a3b}
+      AGENT_RATE_PER_MIN: ${AGENT_RATE_PER_MIN:-6}
+      # MCP `query`: usar el host exacto "query" (protección DNS rebinding).
+      QUERY_MCP_URL: http://query:8000/mcp
+      QUERY_API_URL: http://query:8000
+      QUERY_API_KEY: ${QUERY_API_KEY:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+    depends_on:
+      query:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    image: nero-frontend:latest
+    container_name: nero-frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # PostgreSQL con la estructura de miguate y datos FALSOS de demostración (query/db/init).
+  # Los scripts de init solo corren con el volumen vacío: `docker compose down -v` para recargarlos.
+  postgres:
+    image: postgres:16-alpine
+    container_name: nero-postgres
+    environment:
+      POSTGRES_DB: datos
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_dev}
+      QUERY_DB_PASSWORD: ${QUERY_DB_PASSWORD:-query_dev}
+      TZ: America/Guatemala
+    ports:
+      # Solo loopback: 5433 porque el 5432 lo ocupa otro stack en esta máquina.
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./query/db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d datos"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  # Servidor MCP `query` (FastAPI). El agente LLM del backend usa http://query:8000/mcp y el
+  # backend pagina los resultados guardados en http://query:8000/api/v1/queries/{id}/rows
+  query:
+    build: ./query
+    image: nero-query:latest
+    container_name: nero-query
+    ports:
+      - "${QUERY_PORT:-8002}:8000"
+    environment:
+      DATABASE_URL: postgresql://query_mcp:${QUERY_DB_PASSWORD:-query_dev}@postgres:5432/datos
+      QUERY_API_KEY: ${QUERY_API_KEY:-}
+      QUERY_PEEK_MAX_ROWS: ${QUERY_PEEK_MAX_ROWS:-20}
+      QUERY_PAGE_MAX_SIZE: ${QUERY_PAGE_MAX_SIZE:-1000}
+      QUERY_SAVED_TTL_HOURS: ${QUERY_SAVED_TTL_HOURS:-24}
+      QUERY_STATEMENT_TIMEOUT_MS: ${QUERY_STATEMENT_TIMEOUT_MS:-5000}
+      QUERY_ALLOWED_HOSTS: ${QUERY_ALLOWED_HOSTS:-localhost:*,127.0.0.1:*,query:*}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres-data:

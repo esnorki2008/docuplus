@@ -1,0 +1,169 @@
+/*
+ * Tema Y2K (plata, azul LED y un chispazo cálido) — copia standalone.
+ *
+ * Valores tomados del tema «y2k-light» / «y2k-dark» que usa miguate/client.
+ * Aquí viven como CSS propio: este repo NO depende de ninguna librería de UI.
+ * Uso: <html data-ar-theme="y2k-light"> y, para zonas oscuras (cabecera, código),
+ * data-ar-theme="y2k-dark" en el contenedor.
+ */
+
+/* ---------- paleta base ---------- */
+:root {
+  --y2k-white: #ffffff;
+  --y2k-silver-100: #e6ecf5;
+  --y2k-silver-200: #dce2ec;
+  --y2k-silver-300: #cfd7e3;
+  --y2k-silver-400: #c2cbd9;
+  --y2k-steel-500: #8a97ad;
+  --y2k-steel-600: #6b7a94;
+  --y2k-steel-700: #5a6782;
+  --y2k-ink-soft: #3b4b6b;
+  --y2k-ink: #09132e;
+  --y2k-night-50: #f2f7ff;
+  --y2k-night-150: #a9c2eb;
+  --y2k-night-200: #9cc0f2;
+  --y2k-night-300: #86a4dc;
+  --y2k-night-400: #5585e0;
+  --y2k-night-450: #5d7cc4;
+  --y2k-night-500: #4e6bb0;
+  --y2k-night-550: #3a5cb0;
+  --y2k-night-600: #2f5bc4;
+  --y2k-night-700: #1a3a8f;
+  --y2k-night-750: #142f7a;
+  --y2k-night-800: #142a6b;
+  --y2k-night-850: #0e1f54;
+  --y2k-night-900: #0b1a45;
+  --y2k-night-950: #060e28;
+  --y2k-led: #0044ff;
+  --y2k-led-hover: #002bc2;
+  --y2k-led-bright: #2f6bff;
+  --y2k-info: #0050d8;
+  --y2k-cyan: #00e5ff;
+  --y2k-cyan-bright: #7af0ff;
+  --y2k-cyan-soft: #d6f4ff;
+  --y2k-lime: #c4ff00;
+  --y2k-orange: #ff5e00;
+  --y2k-sun: #ffb27a;
+  --y2k-coral: #ff9a66;
+  --y2k-red: #b8123e;
+  --y2k-red-light: #ff8fa8;
+  --y2k-green: #087a4f;
+  --y2k-green-light: #5ee6a8;
+  --y2k-amber: #b23f00;
+  --y2k-amber-light: #ffa060;
+  --y2k-teal: #0f766e;
+  --y2k-ochre: #b45309;
+  --y2k-gold: #ffd166;
+  --y2k-gold-light: #ffe9a8;
+  --y2k-cream: #fff3d6;
+  --y2k-moss: #609654;
+  --y2k-sand: #c9b38c;
+
+  /* tokens comunes a ambos temas */
+  --ar-sans: "DM Sans", system-ui, sans-serif;
+  --ar-space-1: 4px;
+  --ar-space-2: 8px;
+  --ar-space-3: 12px;
+  --ar-space-4: 16px;
+  --ar-space-5: 24px;
+  --ar-control-height: 44px;
+  --ar-pill-radius: 999px;
+  --ar-font-body: 1rem;
+  --ar-font-label: .95rem;
+  --ar-font-meta: .8rem;
+}
+
+/* ---------- tema claro: plata ---------- */
+:root,
+[data-ar-theme='y2k-light'] {
+  color-scheme: light;
+  --ar-paper: var(--y2k-silver-200);
+  --ar-surface: var(--y2k-silver-300);
+  --ar-surface-raised: var(--y2k-white);
+  --ar-ink: var(--y2k-ink);
+  --ar-muted: var(--y2k-ink-soft);
+  --ar-line: var(--y2k-silver-400);
+  --ar-primary: var(--y2k-led);
+  --ar-primary-hover: var(--y2k-led-hover);
+  --ar-on-primary: var(--y2k-white);
+  --ar-accent: var(--y2k-steel-600);
+  --ar-accent-soft: var(--y2k-cyan-soft);
+  --ar-danger: var(--y2k-red);
+  --ar-success: var(--y2k-green);
+  --ar-warning: var(--y2k-amber);
+  --ar-info: var(--y2k-info);
+  --ar-focus: var(--y2k-led);
+  --ar-control-border: var(--y2k-steel-500);
+  --ar-disabled: var(--y2k-silver-300);
+  --ar-disabled-ink: var(--y2k-steel-700);
+  --ar-dark: var(--y2k-night-950);
+  --ar-selection: var(--y2k-lime);
+  --ar-control-radius: 12px;
+  --ar-menu-radius: 16px;
+  --ar-card-radius: 22px;
+  --ar-control-fill: var(--y2k-white);
+  --ar-card-shadow: inset 0 1px 0 var(--y2k-white), 0 12px 34px color-mix(in srgb, var(--y2k-night-950) 10%, transparent), 0 2px 6px color-mix(in srgb, var(--y2k-night-950) 7%, transparent);
+  --ar-control-shadow: inset 0 1px 0 var(--y2k-white), 0 1px 3px color-mix(in srgb, var(--y2k-night-950) 8%, transparent);
+  --ar-button-shadow: inset 0 1px 0 color-mix(in srgb, var(--y2k-white) 35%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--y2k-led-hover) 40%, transparent), 0 5px 12px color-mix(in srgb, var(--y2k-led) 20%, transparent);
+  --ar-chrome: #c0c0c0;
+  --ar-bevel: inset 0 1px 0 var(--y2k-white), inset 0 -1px 0 var(--y2k-steel-500);
+  --ar-night-bar: #000080;
+  --ar-chart-1: var(--y2k-led);
+  --ar-chart-2: var(--y2k-teal);
+  --ar-chart-3: var(--y2k-ochre);
+  --ar-viz-highlight: var(--y2k-gold);
+  --ar-viz-highlight-soft: var(--y2k-gold-light);
+}
+
+/* ---------- tema oscuro: azul noche ---------- */
+[data-ar-theme='y2k-dark'] {
+  color-scheme: dark;
+  --ar-paper: var(--y2k-night-950);
+  --ar-surface: var(--y2k-night-850);
+  --ar-surface-raised: var(--y2k-night-800);
+  --ar-ink: var(--y2k-night-50);
+  --ar-muted: var(--y2k-night-150);
+  --ar-line: var(--y2k-night-700);
+  --ar-primary: var(--y2k-cyan);
+  --ar-primary-hover: var(--y2k-cyan-bright);
+  --ar-on-primary: var(--y2k-night-950);
+  --ar-accent: var(--y2k-night-300);
+  --ar-accent-soft: var(--y2k-night-750);
+  --ar-danger: var(--y2k-red-light);
+  --ar-success: var(--y2k-green-light);
+  --ar-warning: var(--y2k-amber-light);
+  --ar-info: var(--y2k-night-200);
+  --ar-focus: var(--y2k-cyan);
+  --ar-control-border: var(--y2k-night-500);
+  --ar-disabled: var(--y2k-night-800);
+  --ar-disabled-ink: var(--y2k-night-150);
+  --ar-dark: var(--y2k-night-950);
+  --ar-selection: var(--y2k-night-600);
+  --ar-control-radius: 12px;
+  --ar-menu-radius: 16px;
+  --ar-card-radius: 22px;
+  --ar-control-fill: var(--y2k-night-800);
+  --ar-card-shadow: inset 0 1px 0 color-mix(in srgb, var(--y2k-white) 8%, transparent), 0 14px 40px color-mix(in srgb, var(--y2k-night-950) 70%, transparent), 0 2px 9px color-mix(in srgb, var(--y2k-night-950) 40%, transparent);
+  --ar-control-shadow: inset 0 1px 0 color-mix(in srgb, var(--y2k-white) 7%, transparent), 0 2px 8px color-mix(in srgb, var(--y2k-night-950) 40%, transparent);
+  --ar-button-shadow: 0 0 14px color-mix(in srgb, var(--y2k-cyan) 25%, transparent);
+  --ar-chrome: #c0c0c0;
+  --ar-bevel: inset 0 1px 0 color-mix(in srgb, var(--y2k-white) 15%, transparent), inset 0 -1px 0 var(--y2k-night-950);
+  --ar-night-bar: #000080;
+  --ar-chart-1: var(--y2k-cyan);
+  --ar-chart-2: var(--y2k-green-light);
+  --ar-chart-3: var(--y2k-amber-light);
+  --ar-viz-highlight: var(--y2k-gold);
+  --ar-viz-highlight-soft: var(--y2k-gold-light);
+}
+
+/* ---------- derivados (ambos temas) ---------- */
+:root,
+[data-ar-theme='y2k-light'],
+[data-ar-theme='y2k-dark'] {
+  --ar-primary-soft: color-mix(in srgb, var(--ar-primary) 14%, var(--ar-surface-raised));
+  --ar-danger-soft: color-mix(in srgb, var(--ar-danger) 13%, var(--ar-surface-raised));
+  --ar-success-soft: color-mix(in srgb, var(--ar-success) 14%, var(--ar-surface-raised));
+  --ar-warning-soft: color-mix(in srgb, var(--ar-warning) 15%, var(--ar-surface-raised));
+  --ar-neutral-soft: color-mix(in srgb, var(--ar-muted) 12%, var(--ar-surface-raised));
+  --ar-hover-border: color-mix(in srgb, var(--ar-primary) 45%, var(--ar-control-border));
+}

@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "query-mcp"
+version = "0.2.0"
+description = "query: servidor MCP (FastAPI, clean architecture) de solo lectura sobre PostgreSQL"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.34",
+    "mcp>=2.3,<3",
+    "psycopg[binary,pool]>=3.2",
+    "pydantic>=2.11",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "anyio>=4", "httpx>=0.28"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "."]
+testpaths = ["tests"]
